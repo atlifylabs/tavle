@@ -1,5 +1,6 @@
-# Rust / Cargo build outputs
+# Rust / Cargo build outputs & release bundles
 target/
+dist/
 
 # Local Atlify node storage & test workspaces
 .atlify/

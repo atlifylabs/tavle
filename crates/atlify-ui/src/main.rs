@@ -85,9 +85,10 @@ gpui_kit::assets::icon_assets!(
     about = "Native GPUI desktop Inspector for Atlify (pure Rust, zero browser/Node)"
 )]
 struct Args {
-    /// Local Atlify storage directory
-    #[arg(long, env = "ATLIFY_STORAGE", default_value = "./.atlify")]
-    storage: PathBuf,
+    /// Local Atlify storage directory (defaults to `~/Library/Application Support/Atlify` when
+    /// launched from macOS `Atlify.app`, or `./.atlify` when run from a writable terminal directory)
+    #[arg(long, env = "ATLIFY_STORAGE")]
+    storage: Option<PathBuf>,
 
     /// Board name or ID
     #[arg(long, env = "ATLIFY_BOARD")]
@@ -113,9 +114,128 @@ struct Args {
     #[arg(long)]
     dark: bool,
 
+    /// Start in light mode (overrides macOS/OS dark appearance auto-detection)
+    #[arg(long, conflicts_with = "dark")]
+    light: bool,
+
     /// Custom window title
     #[arg(long)]
     title: Option<String>,
+}
+
+/// Resolve the default storage directory safely across macOS `.app` bundle launches
+/// (where Finder sets cwd to read-only `/`), Windows Explorer launches, and terminal runs.
+fn resolve_storage_dir(explicit: Option<PathBuf>) -> PathBuf {
+    if let Some(path) = explicit {
+        return path;
+    }
+
+    let launched_from_macos_bundle = cfg!(target_os = "macos")
+        && std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().contains(".app/Contents/MacOS"))
+            .unwrap_or(false);
+
+    let cwd_is_root = std::env::current_dir()
+        .ok()
+        .map(|d| d.parent().is_none())
+        .unwrap_or(true);
+
+    if (launched_from_macos_bundle || cwd_is_root)
+        && let Some(app_dir) = platform_app_data_dir()
+    {
+        return app_dir;
+    }
+
+    PathBuf::from("./.atlify")
+}
+
+fn platform_app_data_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        return std::env::var_os("HOME").map(|h| {
+            PathBuf::from(h)
+                .join("Library")
+                .join("Application Support")
+                .join("Atlify")
+        });
+    }
+    #[cfg(target_os = "windows")]
+    {
+        return std::env::var_os("LOCALAPPDATA")
+            .map(|d| PathBuf::from(d).join("Atlify"))
+            .or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".atlify")));
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+            return Some(PathBuf::from(xdg).join("atlify"));
+        }
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/atlify"))
+    }
+}
+
+fn open_atlify_window(
+    rt: Arc<tokio::runtime::Runtime>,
+    backend: UiBackend,
+    initial_snapshot: Option<atlify_core::BoardSnapshot>,
+    win_title: String,
+    dark_flag: bool,
+    light_flag: bool,
+    cx: &mut App,
+) {
+    let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
+    let base_opts = TitleBar::window_options();
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_min_size: Some(size(px(780.), px(520.))),
+        window_background: if cfg!(target_os = "linux") {
+            WindowBackgroundAppearance::Transparent
+        } else {
+            WindowBackgroundAppearance::Opaque
+        },
+        window_decorations: if cfg!(target_os = "linux") {
+            Some(WindowDecorations::Client)
+        } else {
+            None
+        },
+        titlebar: Some(TitlebarOptions {
+            // Vertically center macOS traffic lights inside our 46px TitleBar.
+            traffic_light_position: Some(point(px(12.0), px(16.0))),
+            ..TitleBar::title_bar_options()
+        }),
+        app_id: Some("atlify".into()),
+        is_resizable: true,
+        is_minimizable: true,
+        is_movable: true,
+        ..base_opts
+    };
+
+    gpui_kit::open_window(options, cx, move |window, cx| {
+        window.set_window_title(&win_title);
+        let resolved_dark = if dark_flag {
+            true
+        } else if light_flag {
+            false
+        } else {
+            matches!(
+                window.appearance(),
+                WindowAppearance::Dark | WindowAppearance::VibrantDark
+            )
+        };
+        let app_view = cx.new(|cx| {
+            AtlifyApp::new(
+                rt.clone(),
+                backend.clone(),
+                initial_snapshot.clone(),
+                resolved_dark,
+                window,
+                cx,
+            )
+        });
+        cx.new(|cx| Root::new(app_view, window, cx))
+    })
+    .detach_and_log_err(cx);
 }
 
 fn main() {
@@ -128,8 +248,9 @@ fn main() {
         .init();
 
     let args = Args::parse();
+    let storage = resolve_storage_dir(args.storage);
     let cfg = UiLaunchConfig {
-        storage: args.storage,
+        storage,
         board: args.board,
         url: args.url,
         token: args.token,
@@ -167,56 +288,47 @@ fn main() {
         format!("atlify · {board_name} ({handle})")
     });
 
-    let dark = cfg.dark;
-    gpui_kit::application()
-        .with_assets(AtlifyAssets)
-        .run(move |cx| {
-            gpui_kit::init(cx);
-            load_system_fonts(cx);
-            atlify_ui::app::register_keybindings(cx);
+    let dark_flag = cfg.dark;
+    let light_flag = args.light;
+    let app = gpui_kit::application().with_assets(AtlifyAssets);
 
-            let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
-            let base_opts = TitleBar::window_options();
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(780.), px(520.))),
-                window_background: if cfg!(target_os = "linux") {
-                    WindowBackgroundAppearance::Transparent
-                } else {
-                    WindowBackgroundAppearance::Opaque
-                },
-                window_decorations: if cfg!(target_os = "linux") {
-                    Some(WindowDecorations::Client)
-                } else {
-                    None
-                },
-                titlebar: Some(TitlebarOptions {
-                    // Vertically center macOS traffic lights inside our 46px TitleBar.
-                    traffic_light_position: Some(point(px(12.0), px(16.0))),
-                    ..TitleBar::title_bar_options()
-                }),
-                app_id: Some("atlify".into()),
-                is_resizable: true,
-                is_minimizable: true,
-                is_movable: true,
-                ..base_opts
-            };
+    // On macOS, clicking the Dock icon after closing the window reopens it cleanly.
+    let reopen_rt = rt.clone();
+    let reopen_backend = backend.clone();
+    let reopen_title = win_title.clone();
+    app.on_reopen(move |cx| {
+        if cx.windows().is_empty() {
+            let snap = reopen_rt
+                .block_on(reopen_backend.snapshot(reopen_backend.default_board()))
+                .ok();
+            open_atlify_window(
+                reopen_rt.clone(),
+                reopen_backend.clone(),
+                snap,
+                reopen_title.clone(),
+                dark_flag,
+                light_flag,
+                cx,
+            );
+        }
+        cx.activate(true);
+    });
 
-            let title_for_window = win_title.clone();
-            gpui_kit::open_window(options, cx, move |window, cx| {
-                window.set_window_title(&title_for_window);
-                let app_view = cx.new(|cx| {
-                    AtlifyApp::new(
-                        rt.clone(),
-                        backend.clone(),
-                        initial_snapshot.clone(),
-                        dark,
-                        window,
-                        cx,
-                    )
-                });
-                cx.new(|cx| Root::new(app_view, window, cx))
-            })
-            .detach_and_log_err(cx);
-        });
+    app.run(move |cx| {
+        gpui_kit::init(cx);
+        load_system_fonts(cx);
+        atlify_ui::app::register_keybindings(cx);
+        atlify_ui::app::install_app_menus(cx);
+
+        open_atlify_window(
+            rt.clone(),
+            backend.clone(),
+            initial_snapshot.clone(),
+            win_title.clone(),
+            dark_flag,
+            light_flag,
+            cx,
+        );
+        cx.activate(true);
+    });
 }

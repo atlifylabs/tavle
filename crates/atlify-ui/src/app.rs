@@ -103,6 +103,40 @@ pub fn register_keybindings(cx: &mut App) {
     ]);
 }
 
+/// Install the native application menu bar (especially macOS App / Edit / View menus)
+/// and global quit action so `⌘Q` works even when no window is open.
+pub fn install_app_menus(cx: &mut App) {
+    use gpui_kit::component::input as kit_input;
+
+    cx.on_action(|_: &QuitApp, cx| {
+        cx.quit();
+    });
+
+    cx.set_menus([
+        Menu::new("Atlify").items([
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Quit Atlify", QuitApp),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::os_action("Undo", kit_input::Undo, OsAction::Undo),
+            MenuItem::os_action("Redo", kit_input::Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action("Cut", kit_input::Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", kit_input::Copy, OsAction::Copy),
+            MenuItem::os_action("Paste", kit_input::Paste, OsAction::Paste),
+            MenuItem::os_action("Select All", kit_input::SelectAll, OsAction::SelectAll),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Quick Switcher", QuickJump),
+            MenuItem::action("Toggle Sidebar", ToggleSidebar),
+            MenuItem::action("Toggle Light / Dark Theme", ToggleTheme),
+            MenuItem::separator(),
+            MenuItem::action("Sync Peers Now", SyncNow),
+        ]),
+    ]);
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActiveView {
     Activity,

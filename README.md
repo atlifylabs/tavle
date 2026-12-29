@@ -24,9 +24,26 @@ Zero Node.js. Zero TypeScript. Zero `@vercel/board` dependency. Zero Vercel host
 
 ## Quick Start
 
-### Prerequisites
+### Install Prebuilt Releases (macOS Apple Silicon, Windows, Linux)
+Download the latest release from [GitHub Releases](https://github.com/kongeskog/atlify/releases):
+- **macOS (M-series / Apple Silicon, macOS 14+)**: Download `atlify-<version>-macos-arm64.dmg`, drag **Atlify.app** to `/Applications`.
+  - Since release builds are ad-hoc signed, clear the quarantine attribute once after copying:
+    ```bash
+    xattr -dr com.apple.quarantine /Applications/Atlify.app
+    ```
+  - Optional: link the bundled `atlify` CLI onto your `PATH`:
+    ```bash
+    ln -sf /Applications/Atlify.app/Contents/MacOS/atlify /usr/local/bin/atlify
+    ```
+  - When launched from Finder/Dock, `Atlify.app` stores data in `~/Library/Application Support/Atlify`.
+- **Windows (x86_64)**: Download `atlify-<version>-windows-x86_64.zip` (`atlify-ui.exe`, `atlify.exe`, `atlify-daemon.exe`).
+- **Linux (x86_64)**: Download `atlify-<version>-linux-x86_64.tar.gz` (`atlify-ui`, `atlify`, `atlify-daemon`).
+
+### Build from Source
+
+#### Prerequisites
 - Rust toolchain (`cargo` / `rustc`, Edition 2024 / Rust 1.85+)
-- **macOS**: Xcode Command Line Tools (`xcode-select --install`); Metal rendering and CoreText fonts work out of the box.
+- **macOS (M-series / Apple Silicon)**: Xcode Command Line Tools (`xcode-select --install`); Metal rendering and CoreText fonts work out of the box. Run `./scripts/bundle-macos.sh` to build `Atlify.app` and a drag-to-Applications `.dmg` locally.
 - **Windows**: Visual Studio Build Tools with the "Desktop development with C++" workload (MSVC toolchain + Windows SDK); Direct3D / `wgpu` rendering works out of the box.
 - **Linux**: Native Wayland & font libraries (`libwayland-dev`, `libxkbcommon-dev`, `libfontconfig1-dev`, `libfreetype-dev`, `pkg-config`). Atlify configures `gpui-kit` for native Wayland without requiring `libxkbcommon-x11`.
 

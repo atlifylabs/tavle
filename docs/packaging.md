@@ -31,6 +31,9 @@ Building the workspace (`cargo build --release --workspace`) produces:
 # Full workspace (CLI + desktop Inspector + headless daemon)
 cargo build --release --workspace
 
+# Package native macOS Apple Silicon Atlify.app + drag-to-Applications DMG
+./scripts/bundle-macos.sh
+
 # Headless server / replica only (CLI + daemon)
 cargo build --release -p atlify-cli -p atlify-daemon
 ```

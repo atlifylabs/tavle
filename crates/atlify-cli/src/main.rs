@@ -1015,6 +1015,22 @@ async fn open_or_resolve_dm(
     Ok(b)
 }
 
+#[cfg(target_os = "macos")]
+fn resolve_macos_app_ui_bin(exe_dir: Option<&Path>) -> Option<PathBuf> {
+    exe_dir
+        .map(|d| d.join("Atlify"))
+        .filter(|p| p.exists())
+        .or_else(|| {
+            let app_bin = PathBuf::from("/Applications/Atlify.app/Contents/MacOS/Atlify");
+            app_bin.exists().then_some(app_bin)
+        })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn resolve_macos_app_ui_bin(_exe_dir: Option<&Path>) -> Option<PathBuf> {
+    None
+}
+
 fn emit(json_mode: bool, val: &Value, human: impl FnOnce()) {
     if json_mode {
         println!("{}", serde_json::to_string_pretty(val).unwrap_or_default());
@@ -1426,8 +1442,10 @@ async fn async_main() -> Result<()> {
                 .ok()
                 .and_then(|p| p.parent().map(Path::to_path_buf));
             let ui_bin = exe_dir
+                .as_ref()
                 .map(|d| d.join(&ui_exe))
                 .filter(|p| p.exists())
+                .or_else(|| resolve_macos_app_ui_bin(exe_dir.as_deref()))
                 .unwrap_or_else(|| PathBuf::from(&ui_exe));
             let mut cmd = std::process::Command::new(&ui_bin);
             cmd.arg("--storage").arg(&cli.storage);
