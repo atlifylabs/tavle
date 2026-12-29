@@ -4,7 +4,19 @@ Atlify ships as a **100% pure-Rust** Cargo workspace producing three standalone 
 
 ---
 
-## 1. Native Binaries & Workspace Layout
+## 1. One-Line Installers & Native Binaries
+
+End users can install the latest GitHub Release in one command:
+
+```bash
+# macOS (M-series / Apple Silicon) & Linux (x86_64)
+curl -fsSL https://raw.githubusercontent.com/kongeskog/atlify/main/install.sh | bash
+```
+
+```powershell
+# Windows (PowerShell, x86_64)
+irm https://raw.githubusercontent.com/kongeskog/atlify/main/install.ps1 | iex
+```
 
 Building the workspace (`cargo build --release --workspace`) produces:
 

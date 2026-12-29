@@ -24,20 +24,21 @@ Zero Node.js. Zero TypeScript. Zero `@vercel/board` dependency. Zero Vercel host
 
 ## Quick Start
 
-### Install Prebuilt Releases (macOS Apple Silicon, Windows, Linux)
-Download the latest release from [GitHub Releases](https://github.com/kongeskog/atlify/releases):
-- **macOS (M-series / Apple Silicon, macOS 14+)**: Download `atlify-<version>-macos-arm64.dmg`, drag **Atlify.app** to `/Applications`.
-  - Since release builds are ad-hoc signed, clear the quarantine attribute once after copying:
-    ```bash
-    xattr -dr com.apple.quarantine /Applications/Atlify.app
-    ```
-  - Optional: link the bundled `atlify` CLI onto your `PATH`:
-    ```bash
-    ln -sf /Applications/Atlify.app/Contents/MacOS/atlify /usr/local/bin/atlify
-    ```
-  - When launched from Finder/Dock, `Atlify.app` stores data in `~/Library/Application Support/Atlify`.
-- **Windows (x86_64)**: Download `atlify-<version>-windows-x86_64.zip` (`atlify-ui.exe`, `atlify.exe`, `atlify-daemon.exe`).
-- **Linux (x86_64)**: Download `atlify-<version>-linux-x86_64.tar.gz` (`atlify-ui`, `atlify`, `atlify-daemon`).
+### Install (Recommended — One-Line CLI Installer)
+
+**macOS (M-series / Apple Silicon) & Linux (x86_64):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/kongeskog/atlify/main/install.sh | bash
+```
+- On **macOS (M-series)**, this downloads the latest `Atlify.app` DMG, verifies its SHA-256 checksum, installs `Atlify.app` to `/Applications` (clearing quarantine automatically), and links `atlify`, `atlify-ui`, and `atlify-daemon` onto your `PATH`. (Set `ATLIFY_CLI_ONLY=1` to install CLI binaries only.)
+- On **Linux (x86_64)**, this installs `atlify`, `atlify-ui`, and `atlify-daemon` into `/usr/local/bin` or `~/.local/bin`.
+
+**Windows (PowerShell, x86_64):**
+```powershell
+irm https://raw.githubusercontent.com/kongeskog/atlify/main/install.ps1 | iex
+```
+
+You can also download archives and `atlify-<version>-macos-arm64.dmg` manually from [GitHub Releases](https://github.com/kongeskog/atlify/releases). When launched from macOS Finder/Dock, `Atlify.app` stores data in `~/Library/Application Support/Atlify`.
 
 ### Build from Source
 
