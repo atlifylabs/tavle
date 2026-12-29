@@ -153,18 +153,18 @@ fn resolve_storage_dir(explicit: Option<PathBuf>) -> PathBuf {
 fn platform_app_data_dir() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {
-        return std::env::var_os("HOME").map(|h| {
+        std::env::var_os("HOME").map(|h| {
             PathBuf::from(h)
                 .join("Library")
                 .join("Application Support")
                 .join("Atlify")
-        });
+        })
     }
     #[cfg(target_os = "windows")]
     {
-        return std::env::var_os("LOCALAPPDATA")
+        std::env::var_os("LOCALAPPDATA")
             .map(|d| PathBuf::from(d).join("Atlify"))
-            .or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".atlify")));
+            .or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".atlify")))
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
