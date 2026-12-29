@@ -173,7 +173,7 @@ main() {
         local dest_app="${app_dir}/Atlify.app"
         rm -rf "$dest_app"
         say "Installing Atlify.app to ${dest_app}..."
-        cp -R "${MOUNT_DIR}/Atlify.app" "$dest_app"
+        ditto "${MOUNT_DIR}/Atlify.app" "$dest_app"
         hdiutil detach "$MOUNT_DIR" -quiet
         MOUNT_DIR=""
 
@@ -181,7 +181,7 @@ main() {
         xattr -dr com.apple.quarantine "$dest_app" >/dev/null 2>&1 || true
 
         ln -sf "${dest_app}/Contents/MacOS/atlify" "${bin_dir}/atlify"
-        ln -sf "${dest_app}/Contents/MacOS/Atlify" "${bin_dir}/atlify-ui"
+        ln -sf "${dest_app}/Contents/MacOS/atlify-ui" "${bin_dir}/atlify-ui"
         ln -sf "${dest_app}/Contents/MacOS/atlify-daemon" "${bin_dir}/atlify-daemon"
         say "Installed ${dest_app} and linked CLI commands in ${bin_dir}"
       fi

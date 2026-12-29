@@ -25,14 +25,20 @@ BIN_DIR="$ROOT_DIR/target/${TARGET}/release"
 rm -rf "$APP_BUNDLE" "$DMG_STAGING" "$DMG_PATH" "$TAR_STAGE" "$TAR_PATH"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 
-# Main GUI executable + bundled CLI and headless daemon
-cp "$BIN_DIR/atlify-ui" "$APP_BUNDLE/Contents/MacOS/Atlify"
+# Main GUI executable + bundled CLI and headless daemon.
+# Keep executable names distinct on case-insensitive APFS (`atlify-ui` != `atlify`).
+cp "$BIN_DIR/atlify-ui" "$APP_BUNDLE/Contents/MacOS/atlify-ui"
 cp "$BIN_DIR/atlify" "$APP_BUNDLE/Contents/MacOS/atlify"
 cp "$BIN_DIR/atlify-daemon" "$APP_BUNDLE/Contents/MacOS/atlify-daemon"
 chmod +x \
-  "$APP_BUNDLE/Contents/MacOS/Atlify" \
+  "$APP_BUNDLE/Contents/MacOS/atlify-ui" \
   "$APP_BUNDLE/Contents/MacOS/atlify" \
   "$APP_BUNDLE/Contents/MacOS/atlify-daemon"
+
+# Sanity-check that all 3 binaries are distinct and runnable
+"$APP_BUNDLE/Contents/MacOS/atlify-ui" --version | grep -q "^atlify-ui "
+"$APP_BUNDLE/Contents/MacOS/atlify" --version | grep -q "^atlify "
+"$APP_BUNDLE/Contents/MacOS/atlify-daemon" --version | grep -q "^atlify-daemon "
 
 # Compile macOS .icns icon from 1024x1024 source PNG
 ICONSET="$OUT_DIR/Atlify.iconset"
@@ -59,7 +65,7 @@ plist = f"""<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundleIdentifier</key><string>com.kongeskog.atlify</string>
   <key>CFBundleVersion</key><string>{ver}</string>
   <key>CFBundleShortVersionString</key><string>{ver}</string>
-  <key>CFBundleExecutable</key><string>Atlify</string>
+  <key>CFBundleExecutable</key><string>atlify-ui</string>
   <key>CFBundleIconFile</key><string>Atlify</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>

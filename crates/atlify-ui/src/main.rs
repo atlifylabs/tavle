@@ -247,7 +247,10 @@ fn main() {
         .with_writer(std::io::stderr)
         .init();
 
-    let args = Args::parse();
+    // Filter out macOS LaunchServices `-psn_*` process serial number arguments when launched from Finder.
+    let filtered_args =
+        std::env::args_os().filter(|a| a.to_str().map(|s| !s.starts_with("-psn_")).unwrap_or(true));
+    let args = Args::parse_from(filtered_args);
     let storage = resolve_storage_dir(args.storage);
     let cfg = UiLaunchConfig {
         storage,

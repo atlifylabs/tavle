@@ -662,7 +662,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "atlify-core",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-daemon"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -760,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-identity"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-network"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -813,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-sync"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -886,7 +886,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "atlify-core",

@@ -270,7 +270,7 @@ pub fn apply_board_theme(
 /// system so emojis render in crisp full color everywhere without triggering COLRv1 mask
 /// mismatches in `gpui_renderer_wgpu`'s `swash` rasterizer.
 pub fn load_system_fonts(cx: &App) {
-    if cfg!(test) || cfg!(target_os = "windows") {
+    if cfg!(test) || cfg!(target_os = "windows") || cfg!(target_os = "macos") {
         return;
     }
 

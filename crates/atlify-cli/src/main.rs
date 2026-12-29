@@ -1018,11 +1018,16 @@ async fn open_or_resolve_dm(
 #[cfg(target_os = "macos")]
 fn resolve_macos_app_ui_bin(exe_dir: Option<&Path>) -> Option<PathBuf> {
     exe_dir
-        .map(|d| d.join("Atlify"))
+        .map(|d| d.join("atlify-ui"))
         .filter(|p| p.exists())
         .or_else(|| {
-            let app_bin = PathBuf::from("/Applications/Atlify.app/Contents/MacOS/Atlify");
-            app_bin.exists().then_some(app_bin)
+            let sys_app = PathBuf::from("/Applications/Atlify.app/Contents/MacOS/atlify-ui");
+            if sys_app.exists() {
+                return Some(sys_app);
+            }
+            std::env::var_os("HOME")
+                .map(|h| PathBuf::from(h).join("Applications/Atlify.app/Contents/MacOS/atlify-ui"))
+                .filter(|p| p.exists())
         })
 }
 
