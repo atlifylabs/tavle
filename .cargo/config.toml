@@ -1,0 +1,8 @@
+# Windows defaults to a 1 MiB main-thread stack (vs. 8 MiB on macOS and Linux).
+# Match Unix's 8 MiB stack size so async state machines and GPUI rendering never
+# overflow the main thread stack in debug or release builds.
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "link-arg=/STACK:8388608"]
+
+[target.'cfg(all(target_os = "windows", target_env = "gnu"))']
+rustflags = ["-C", "link-arg=-Wl,--stack,8388608"]

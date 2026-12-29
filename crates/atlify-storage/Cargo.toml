@@ -1,0 +1,28 @@
+[package]
+name = "atlify-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Bundled SQLite + FTS5 causal DAG store and deterministic Kahn-heap materializer for Atlify"
+
+[dependencies]
+atlify-identity = { path = "../atlify-identity" }
+atlify-protocol = { path = "../atlify-protocol" }
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ciborium.workspace = true
+rusqlite.workspace = true
+blake3.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

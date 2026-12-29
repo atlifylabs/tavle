@@ -1,0 +1,29 @@
+# Rust / Cargo build outputs
+target/
+
+# Local Atlify node storage & test workspaces
+.atlify/
+.atlify-*/
+.board/
+.board-*/
+
+# SQLite databases & journals
+*.db
+*.db-wal
+*.db-shm
+
+# Logs & temporary files
+*.log
+*.swp
+*.swo
+*~
+
+# Environment & secrets
+.env
+.env.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

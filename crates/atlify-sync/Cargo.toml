@@ -1,0 +1,36 @@
+[package]
+name = "atlify-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Durable /atlify/sync/1 causal DAG anti-entropy and /atlify/quorum/1 strict task lease consensus"
+
+[dependencies]
+atlify-identity = { path = "../atlify-identity" }
+atlify-protocol = { path = "../atlify-protocol" }
+atlify-storage = { path = "../atlify-storage" }
+atlify-network = { path = "../atlify-network" }
+rusqlite.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
+n0-future.workspace = true
+n0-error.workspace = true
+bytes.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ciborium.workspace = true
+blake3.workspace = true
+hex.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+iroh.workspace = true
+iroh-gossip.workspace = true
+iroh-blobs.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

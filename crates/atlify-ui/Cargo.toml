@@ -1,0 +1,27 @@
+[package]
+name = "atlify-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Native GPU-accelerated Atlify desktop Inspector built with Zed GPUI and Longbridge GPUI Kit"
+
+[[bin]]
+name = "atlify-ui"
+path = "src/main.rs"
+
+[dependencies]
+atlify-core = { path = "../atlify-core" }
+atlify-storage = { path = "../atlify-storage" }
+
+gpui-kit = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+gpui-kit = { version = "1.1.0", default-features = false, features = ["gpui-pre", "component", "assets", "test-support"] }
+tempfile = { workspace = true }
