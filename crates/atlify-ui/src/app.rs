@@ -295,6 +295,7 @@ pub struct AtlifyApp {
     view: ActiveView,
     previous_view: ActiveView,
     task_tab: TaskTab,
+    task_channel_filter: Option<String>,
     inbox_tab: InboxTab,
     open_thread: Option<String>,
     feed_scroll: ScrollHandle,
@@ -321,7 +322,6 @@ pub struct AtlifyApp {
     last_completed_mention_text: Option<String>,
     last_link_click_at: Option<Instant>,
     new_channel_open: bool,
-    composer_as_task: bool,
     react_picker_msg: Option<String>,
     hovered_msg_row: Option<String>,
     hovered_msg_toolbar: Option<String>,
@@ -408,7 +408,8 @@ impl AtlifyApp {
         let mut seen_dm_counts = HashMap::new();
         if let Some(snap) = &initial_snapshot {
             for ch in &snap.channels {
-                seen_channel_counts.insert(ch.path.clone(), ch.message_count);
+                seen_channel_counts
+                    .insert(ch.path.clone(), channel_chat_message_count(snap, &ch.path));
             }
             for dm in &snap.direct_messages {
                 seen_dm_counts.insert(dm.board_id.clone(), dm.message_count);
@@ -584,6 +585,7 @@ impl AtlifyApp {
             view: ActiveView::Activity,
             previous_view: ActiveView::Activity,
             task_tab: TaskTab::Open,
+            task_channel_filter: None,
             inbox_tab: InboxTab::Unread,
             open_thread: None,
             feed_scroll: ScrollHandle::new(),
@@ -606,7 +608,6 @@ impl AtlifyApp {
             last_completed_mention_text: None,
             last_link_click_at: None,
             new_channel_open: false,
-            composer_as_task: false,
             react_picker_msg: None,
             hovered_msg_row: None,
             hovered_msg_toolbar: None,
@@ -853,15 +854,14 @@ impl AtlifyApp {
 
     fn apply_snapshot(&mut self, snap: BoardSnapshot) {
         if let ActiveView::Channel(active_ch) = &self.view {
-            if let Some(ch) = snap.channels.iter().find(|c| &c.path == active_ch) {
-                self.seen_channel_counts
-                    .insert(active_ch.clone(), ch.message_count);
-            }
+            let count = channel_chat_message_count(&snap, active_ch);
+            self.seen_channel_counts.insert(active_ch.clone(), count);
         } else if self.view == ActiveView::Activity {
             for ch in &snap.channels {
+                let count = channel_chat_message_count(&snap, &ch.path);
                 self.seen_channel_counts
                     .entry(ch.path.clone())
-                    .or_insert(ch.message_count);
+                    .or_insert(count);
             }
         }
         if let ActiveView::DirectMessage(active_dm) = &self.view
@@ -930,10 +930,9 @@ impl AtlifyApp {
 
         if let ActiveView::Channel(ref ch_name) = view
             && let Some(snap) = &self.snapshot
-            && let Some(ch) = snap.channels.iter().find(|c| &c.path == ch_name)
         {
             self.seen_channel_counts
-                .insert(ch_name.clone(), ch.message_count);
+                .insert(ch_name.clone(), channel_chat_message_count(snap, ch_name));
         }
         let open_dm_id = if let ActiveView::DirectMessage(ref dm_id) = view {
             if let Some(snap) = &self.snapshot
@@ -1869,11 +1868,22 @@ impl AtlifyApp {
                     .find(|m| m.msg_id == clean_id || m.msg_id.starts_with(clean_id))
             {
                 let root_id = found.re.clone().unwrap_or_else(|| found.msg_id.clone());
-                let ch = found.channel.clone();
-                if !matches!(&self.view, ActiveView::Channel(cur) if cur == &ch)
-                    && !matches!(self.view, ActiveView::Activity)
-                {
-                    self.set_view(ActiveView::Channel(ch), cx);
+                let is_task_target = found.task.is_some()
+                    || snap
+                        .messages
+                        .iter()
+                        .any(|m| m.msg_id == root_id && m.task.is_some());
+                if is_task_target {
+                    if self.view != ActiveView::Tasks {
+                        self.set_view(ActiveView::Tasks, cx);
+                    }
+                } else {
+                    let ch = found.channel.clone();
+                    if !matches!(&self.view, ActiveView::Channel(cur) if cur == &ch)
+                        && !matches!(self.view, ActiveView::Activity)
+                    {
+                        self.set_view(ActiveView::Channel(ch), cx);
+                    }
                 }
                 self.open_thread_and_focus(root_id, window, cx);
                 return;
@@ -2177,7 +2187,6 @@ impl AtlifyApp {
         };
         let channel = self.current_composer_channel();
         let labels = BTreeMap::new();
-        let as_task = self.composer_as_task && !matches!(self.view, ActiveView::DirectMessage(_));
         let profile = self.active_profile.clone();
 
         self.composer_input.update(cx, |s, cx| s.clean(window, cx));
@@ -2218,38 +2227,19 @@ impl AtlifyApp {
                     }
                 }
             }
-            let res = if as_task {
-                backend
-                    .create_task(
-                        &board,
-                        TaskCreateInput {
-                            channel,
-                            text: body,
-                            labels,
-                            attachments: attachment_ids,
-                            needs: vec![],
-                            assigned_for: None,
-                            profile,
-                            claim: false,
-                            lease_s: None,
-                        },
-                    )
-                    .await
-            } else {
-                backend
-                    .post(
-                        &board,
-                        PostInput {
-                            channel,
-                            text: body,
-                            labels,
-                            attachments: attachment_ids,
-                            profile,
-                            client_id: None,
-                        },
-                    )
-                    .await
-            };
+            let res = backend
+                .post(
+                    &board,
+                    PostInput {
+                        channel,
+                        text: body,
+                        labels,
+                        attachments: attachment_ids,
+                        profile,
+                        client_id: None,
+                    },
+                )
+                .await;
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {
@@ -2419,7 +2409,18 @@ impl AtlifyApp {
         if text.is_empty() {
             return;
         }
-        let channel = "work".to_string();
+        let channel = self.task_channel_filter.clone().unwrap_or_else(|| {
+            self.snapshot
+                .as_ref()
+                .and_then(|s| {
+                    s.channels
+                        .iter()
+                        .find(|c| c.path == "work")
+                        .or_else(|| s.channels.first())
+                        .map(|c| c.path.clone())
+                })
+                .unwrap_or_else(|| "work".to_string())
+        });
         let profile = self.active_profile.clone();
         self.task_text_input.update(cx, |s, cx| s.clean(window, cx));
 
@@ -4025,15 +4026,18 @@ impl AtlifyApp {
                     .children(channels.into_iter().map(|ch| {
                         let active = self.view == ActiveView::Channel(ch.path.clone());
                         let name = ch.path.clone();
+                        let chat_count = snap
+                            .map(|s| channel_chat_message_count(s, &ch.path))
+                            .unwrap_or(0);
                         let seen = self
                             .seen_channel_counts
                             .get(&ch.path)
                             .copied()
-                            .unwrap_or(ch.message_count);
+                            .unwrap_or(chat_count);
                         let unread_delta = if active {
                             0
                         } else {
-                            (ch.message_count - seen).max(0)
+                            (chat_count - seen).max(0)
                         };
                         let has_unread = unread_delta > 0;
 
@@ -4098,9 +4102,7 @@ impl AtlifyApp {
                                 div()
                                     .text_size(px(10.5))
                                     .text_color(p.faint)
-                                    .when(ch.message_count > 0, |e| {
-                                        e.child(ch.message_count.to_string())
-                                    })
+                                    .when(chat_count > 0, |e| e.child(chat_count.to_string()))
                                     .into_any_element()
                             })
                     }))
@@ -4563,7 +4565,13 @@ impl AtlifyApp {
                 let n = self
                     .snapshot
                     .as_ref()
-                    .map(|s| s.messages.iter().filter(|m| !m.deleted).count())
+                    .map(|s| {
+                        let task_roots = task_root_ids(s);
+                        s.messages
+                            .iter()
+                            .filter(|m| !m.deleted && !is_task_message(m, &task_roots))
+                            .count()
+                    })
                     .unwrap_or(0);
                 (
                     Lucide::Zap,
@@ -4578,7 +4586,9 @@ impl AtlifyApp {
                     .map(|s| {
                         s.messages
                             .iter()
-                            .filter(|m| !m.deleted && m.channel == *ch && m.re.is_none())
+                            .filter(|m| {
+                                !m.deleted && m.channel == *ch && m.re.is_none() && m.task.is_none()
+                            })
                             .count()
                     })
                     .unwrap_or(0);
@@ -4649,6 +4659,24 @@ impl AtlifyApp {
             ActiveView::Activity | ActiveView::Channel(_) | ActiveView::DirectMessage(_)
         );
         let is_list_view = matches!(self.view, ActiveView::Tasks | ActiveView::Inbox);
+        let channel_open_tasks: Option<(String, usize)> = match &self.view {
+            ActiveView::Channel(ch) => {
+                let cnt = self
+                    .snapshot
+                    .as_ref()
+                    .map(|s| {
+                        s.messages
+                            .iter()
+                            .filter(|m| !m.deleted && m.channel == *ch)
+                            .filter_map(|m| effective_task_state(m, now_ms))
+                            .filter(|st| TaskTab::Open.matches(st))
+                            .count()
+                    })
+                    .unwrap_or(0);
+                (cnt > 0).then(|| (ch.clone(), cnt))
+            }
+            _ => None,
+        };
 
         div()
             .h(px(50.0))
@@ -4696,6 +4724,34 @@ impl AtlifyApp {
                         .items_center()
                         .gap(px(6.0))
                         .flex_shrink_0()
+                        .when_some(channel_open_tasks, |row, (ch_name, open_cnt)| {
+                            row.child(
+                                div()
+                                    .id("hdr-channel-tasks")
+                                    .cursor_pointer()
+                                    .h(px(28.0))
+                                    .px(px(10.0))
+                                    .rounded(px(99.0))
+                                    .bg(p.shade)
+                                    .text_color(p.muted)
+                                    .hover(|s| s.bg(p.shade_hover).text_color(p.bright))
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(5.0))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.task_channel_filter = Some(ch_name.clone());
+                                        this.task_tab = TaskTab::Open;
+                                        this.set_view(ActiveView::Tasks, cx);
+                                    }))
+                                    .child(lucide(Lucide::ListTodo).size(px(12.5)))
+                                    .child(div().text_size(px(11.5)).child(if open_cnt == 1 {
+                                        "1 task".to_string()
+                                    } else {
+                                        format!("{open_cnt} tasks")
+                                    })),
+                            )
+                        })
                         .when(is_chat_view, |row| {
                             row.child(
                                 div()
@@ -5744,7 +5800,7 @@ impl AtlifyApp {
         let mut roots: Vec<&FoldedMessage> = snap
             .messages
             .iter()
-            .filter(|m| !m.deleted && m.re.is_none())
+            .filter(|m| !m.deleted && m.re.is_none() && m.task.is_none())
             .filter(|m| filter_channel.map(|ch| m.channel == ch).unwrap_or(true))
             .filter(|m| {
                 if query.is_empty() {
@@ -6027,53 +6083,7 @@ impl AtlifyApp {
                                                         .child(
                                                             div().text_size(px(11.5)).child("attach"),
                                                         ),
-                                                )
-                                                .when(!is_dm_view, |el| {
-                                                    el.child(
-                                                        div()
-                                                            .id("cmp-as-task")
-                                                            .cursor_pointer()
-                                                            .h(px(30.0))
-                                                            .px(px(10.0))
-                                                            .rounded(px(7.0))
-                                                            .bg(if self.composer_as_task {
-                                                                p.accent
-                                                            } else {
-                                                                transparent_black()
-                                                            })
-                                                            .text_color(if self.composer_as_task {
-                                                                p.label_on_accent
-                                                            } else {
-                                                                p.muted
-                                                            })
-                                                            .hover(|s| {
-                                                                if self.composer_as_task {
-                                                                    s
-                                                                } else {
-                                                                    s.bg(p.shade_hover)
-                                                                        .text_color(p.bright)
-                                                                }
-                                                            })
-                                                            .flex()
-                                                            .flex_row()
-                                                            .items_center()
-                                                            .gap(px(6.0))
-                                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                                this.composer_as_task =
-                                                                    !this.composer_as_task;
-                                                                cx.notify();
-                                                            }))
-                                                            .child(
-                                                                lucide(Lucide::ListTodo)
-                                                                    .size(px(13.0)),
-                                                            )
-                                                            .child(
-                                                                div()
-                                                                    .text_size(px(11.5))
-                                                                    .child("task"),
-                                                            ),
-                                                    )
-                                                }),
+                                                ),
                                         )
                                         .child(
                                             div()
@@ -6100,13 +6110,7 @@ impl AtlifyApp {
                                                         .h(px(32.0))
                                                         .px(px(16.0))
                                                         .cursor_pointer()
-                                                        .label(
-                                                            if self.composer_as_task && !is_dm_view {
-                                                                "Create Task"
-                                                            } else {
-                                                                "Send"
-                                                            },
-                                                        )
+                                                        .label("Send")
                                                         .on_click(cx.listener(
                                                             |this, _, window, cx| {
                                                                 this.submit_composer(window, cx);
@@ -6140,8 +6144,31 @@ impl AtlifyApp {
             .messages
             .iter()
             .filter(|m| !m.deleted)
+            .filter(|m| {
+                self.task_channel_filter
+                    .as_deref()
+                    .is_none_or(|ch| m.channel == ch)
+            })
             .filter_map(|m| effective_task_state(m, now_ms).map(|st| (m, st)))
             .collect();
+
+        let channel_choices: Vec<String> = {
+            let mut set = std::collections::BTreeSet::<String>::new();
+            for ch in &snap.channels {
+                set.insert(ch.path.clone());
+            }
+            for m in &snap.messages {
+                if !m.deleted && m.task.is_some() {
+                    set.insert(m.channel.clone());
+                }
+            }
+            set.into_iter().collect()
+        };
+        let active_ch_filter = self.task_channel_filter.clone();
+        let quick_task_btn_label = match &active_ch_filter {
+            Some(ch) => format!("Add to #{ch}"),
+            None => "Add task".to_string(),
+        };
 
         let tasks: Vec<(FoldedMessage, String)> = all_tasks
             .iter()
@@ -6227,6 +6254,85 @@ impl AtlifyApp {
                             })
                     })),
             )
+            .when(!channel_choices.is_empty(), |el| {
+                el.child(
+                    div()
+                        .px(px(18.0))
+                        .py(px(7.0))
+                        .border_b_1()
+                        .border_color(p.hairline)
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .flex_wrap()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .id("task-ch-all")
+                                .cursor_pointer()
+                                .px(px(8.0))
+                                .py(px(2.5))
+                                .rounded(px(99.0))
+                                .bg(if active_ch_filter.is_none() {
+                                    p.accent
+                                } else {
+                                    p.shade
+                                })
+                                .text_color(if active_ch_filter.is_none() {
+                                    p.label_on_accent
+                                } else {
+                                    p.muted
+                                })
+                                .text_size(px(11.0))
+                                .font_weight(if active_ch_filter.is_none() {
+                                    FontWeight::SEMIBOLD
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.task_channel_filter = None;
+                                    this.tasks_scroll.set_offset(point(px(0.0), px(0.0)));
+                                    cx.notify();
+                                }))
+                                .child("all channels"),
+                        )
+                        .children(channel_choices.into_iter().map(|ch_name| {
+                            let is_active = active_ch_filter.as_deref() == Some(ch_name.as_str());
+                            let ch_click = ch_name.clone();
+                            div()
+                                .id(SharedString::from(format!("task-ch-{ch_name}")))
+                                .cursor_pointer()
+                                .px(px(8.0))
+                                .py(px(2.5))
+                                .rounded(px(99.0))
+                                .bg(if is_active { p.accent } else { p.shade })
+                                .text_color(if is_active {
+                                    p.label_on_accent
+                                } else {
+                                    p.muted
+                                })
+                                .hover(|s| {
+                                    if is_active {
+                                        s
+                                    } else {
+                                        s.bg(p.shade_hover).text_color(p.bright)
+                                    }
+                                })
+                                .text_size(px(11.0))
+                                .font_weight(if is_active {
+                                    FontWeight::SEMIBOLD
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.task_channel_filter = Some(ch_click.clone());
+                                    this.tasks_scroll.set_offset(point(px(0.0), px(0.0)));
+                                    cx.notify();
+                                }))
+                                .child(format!("#{ch_name}"))
+                        })),
+                )
+            })
             .child(
                 div()
                     .px(px(18.0))
@@ -6250,7 +6356,7 @@ impl AtlifyApp {
                             .h(px(34.0))
                             .px(px(16.0))
                             .cursor_pointer()
-                            .label("Add task")
+                            .label(quick_task_btn_label)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.submit_quick_task(window, cx);
                             })),
@@ -9965,6 +10071,26 @@ fn task_state_icon(state: &str) -> Lucide {
     }
 }
 
+fn task_root_ids(snap: &BoardSnapshot) -> std::collections::HashSet<&str> {
+    snap.messages
+        .iter()
+        .filter(|m| !m.deleted && m.task.is_some())
+        .map(|m| m.msg_id.as_str())
+        .collect()
+}
+
+fn is_task_message(m: &FoldedMessage, task_roots: &std::collections::HashSet<&str>) -> bool {
+    m.task.is_some() || m.re.as_deref().is_some_and(|re| task_roots.contains(re))
+}
+
+fn channel_chat_message_count(snap: &BoardSnapshot, channel: &str) -> i64 {
+    let task_roots = task_root_ids(snap);
+    snap.messages
+        .iter()
+        .filter(|m| !m.deleted && m.channel == channel && !is_task_message(m, &task_roots))
+        .count() as i64
+}
+
 impl Render for AtlifyApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = BoardPalette::for_mode(self.dark_mode);
@@ -10114,7 +10240,7 @@ mod tests {
                 .unwrap(),
         );
 
-        let (backend, snap, root_msg_id) = rt.block_on(async {
+        let (backend, snap, root_msg_id, task_msg_id) = rt.block_on(async {
             let mut cfg = NodeConfig::local_only(dir.path());
             cfg.handle = Some("alice".into());
             cfg.default_board = Some("engineering".into());
@@ -10226,6 +10352,7 @@ mod tests {
                 UiBackend::from_engine(engine, "engineering"),
                 snap,
                 post.msg_id,
+                task_msg.msg_id,
             )
         });
 
@@ -10310,12 +10437,23 @@ mod tests {
                 assert_eq!(completed, "hey @agy/architect");
                 assert!(!completed.ends_with(' '));
                 assert_eq!(app.composer_input.read(cx).cursor(), completed.len());
-                // Verify clickable #channel and message permalink navigation
+                // Verify clickable #channel and message/task permalink navigation
                 app.handle_atlify_link("atlify://channel/work", window, cx);
                 assert_eq!(app.view, ActiveView::Channel("work".into()));
                 app.open_thread = None;
                 app.handle_atlify_link(&format!("atlify://msg/{root_msg_id}"), window, cx);
+                assert_eq!(app.view, ActiveView::Channel("general".into()));
                 assert_eq!(app.open_thread.as_deref(), Some(root_msg_id.as_str()));
+                // Task permalink routes to dedicated Tasks view instead of channel chat
+                app.open_thread = None;
+                app.handle_atlify_link(&format!("atlify://msg/{task_msg_id}"), window, cx);
+                assert_eq!(app.view, ActiveView::Tasks);
+                assert_eq!(app.open_thread.as_deref(), Some(task_msg_id.as_str()));
+                // Tasks are excluded from chat channel message counts
+                if let Some(s) = &app.snapshot {
+                    assert_eq!(super::channel_chat_message_count(s, "work"), 0);
+                    assert_eq!(super::channel_chat_message_count(s, "general"), 2);
+                }
                 // Verify modal toggles open on 1st call and close cleanly on 2nd call
                 app.toggle_board_switcher(cx);
                 assert!(app.board_switcher_open);

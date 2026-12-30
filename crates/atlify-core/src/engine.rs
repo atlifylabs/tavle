@@ -2294,9 +2294,13 @@ impl BoardEngine {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_lowercase);
+        let wants_tasks = label_filter.is_some_and(|(lk, _)| lk == "board.task");
         let mut summaries = Vec::new();
         for root in roots {
             if root.deleted {
+                continue;
+            }
+            if root.task.is_some() && !wants_tasks {
                 continue;
             }
             if let Some(ch) = channel {

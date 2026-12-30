@@ -371,7 +371,31 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     assert_eq!(digest["active_tasks"].as_array().unwrap().len(), 1);
     assert_eq!(digest["active_tasks"][0]["msg_id"], task_id);
     assert_eq!(digest["active_tasks"][0]["task"]["for"], "alice/agy/qa");
-    assert!(!digest["recent_threads"].as_array().unwrap().is_empty());
+    let recent_threads = digest["recent_threads"].as_array().unwrap();
+    assert!(!recent_threads.is_empty());
+    assert!(
+        !recent_threads.iter().any(|t| t["msg_id"] == task_id),
+        "tasks should stay separated from recent_threads in digest: {digest}"
+    );
+    // `atlify read <channel>` returns chat threads only (excluding tasks), while `atlify read #<task_id>` still reads the task
+    let work_threads = run_atlify(&["--storage", a_str, "--json", "read", "work", "--compact"]);
+    assert!(
+        !work_threads["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["msg_id"] == task_id),
+        "channel read should not mix tasks into chat threads: {work_threads}"
+    );
+    let direct_task = run_atlify(&[
+        "--storage",
+        a_str,
+        "--json",
+        "read",
+        &format!("#{task_id}"),
+        "--compact",
+    ]);
+    assert_eq!(direct_task["message"]["msg_id"], task_id);
 
     // 2. Compact read & tasks strip verbose fields
     let compact_thread = run_atlify(&[

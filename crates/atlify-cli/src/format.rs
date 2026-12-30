@@ -231,7 +231,7 @@ pub(crate) fn build_digest(
         }
         if let Some(re) = &m.re {
             replies_by_root.entry(re.as_str()).or_default().push(m);
-        } else {
+        } else if m.task.is_none() {
             roots.push(m);
         }
         if let Some(t) = &m.task {
