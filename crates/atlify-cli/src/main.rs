@@ -1263,7 +1263,7 @@ async fn async_main() -> Result<()> {
 
             // Quiet background auto-updater: downloads, Ed25519-verifies, and stages new releases
             // while running; signals graceful drain & seamless re-exec on the exact same port & token.
-            let (restart_tx, mut restart_rx) = tokio::sync::oneshot::channel::<String>();
+            let (restart_tx, mut restart_rx) = tokio::sync::oneshot::channel::<(String, PathBuf)>();
             let updater_task = if !*no_network && !atlify_updater::auto_update_disabled() {
                 let u_cfg = update_cfg.clone();
                 Some(tokio::spawn(async move {
@@ -1279,8 +1279,9 @@ async fn async_main() -> Result<()> {
                         match atlify_updater::check_and_stage_background(&u_cfg, &exe).await {
                             Ok(Some(staged)) => {
                                 match atlify_updater::apply_ready_staged_update(&u_cfg, &staged) {
-                                    Ok(_) => {
-                                        let _ = restart_tx.send(staged.version);
+                                    Ok(outcome) => {
+                                        let relaunch_exe = outcome.layout.binary_path("atlify");
+                                        let _ = restart_tx.send((outcome.version, relaunch_exe));
                                         break;
                                     }
                                     Err(err) => {
@@ -1303,15 +1304,18 @@ async fn async_main() -> Result<()> {
             };
 
             let mut sd = engine.shutdown_tx.subscribe();
-            let mut restart_for_version: Option<String> = None;
+            let mut restart_for_update: Option<(String, PathBuf)> = None;
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {
                     engine.shutdown().await;
                 }
                 _ = sd.recv() => {}
-                Ok(ver) = &mut restart_rx => {
-                    tracing::info!("atlify auto-update v{ver} applied; draining for seamless restart");
-                    restart_for_version = Some(ver);
+                Ok((ver, relaunch_exe)) = &mut restart_rx => {
+                    tracing::info!(
+                        "atlify auto-update v{ver} applied; draining for seamless restart via {}",
+                        relaunch_exe.display()
+                    );
+                    restart_for_update = Some((ver, relaunch_exe));
                     engine.shutdown().await;
                 }
             }
@@ -1322,10 +1326,10 @@ async fn async_main() -> Result<()> {
 
             // Seamless self-reexec on the exact same port & bearer token so connected UIs and
             // `atlify wait --stateful` agents reconnect automatically without losing any events.
-            if let Some(ver) = restart_for_version
-                && let Ok(exe) = std::env::current_exe()
-            {
-                let mut cmd = StdCommand::new(exe);
+            // Use the canonical post-swap executable path (never `std::env::current_exe()`, which
+            // on Linux resolves to `<path>.old (deleted)` after an in-place binary replacement).
+            if let Some((ver, relaunch_exe)) = restart_for_update {
+                let mut cmd = StdCommand::new(&relaunch_exe);
                 cmd.arg("--storage").arg(&cli.storage);
                 cmd.arg("--board").arg(&board_ref);
                 cmd.arg("start")

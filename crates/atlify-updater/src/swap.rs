@@ -15,10 +15,11 @@ pub enum InstallLayout {
 }
 
 impl InstallLayout {
-    /// Detect the install layout from the current executable path (following symlinks on Unix).
+    /// Detect the install layout from the current executable path (following symlinks on Unix,
+    /// and stripping Linux `/proc/self/exe` `" (deleted)"` suffixes if already swapped).
     pub fn detect(current_exe: &Path) -> Result<Self> {
-        let resolved =
-            std::fs::canonicalize(current_exe).unwrap_or_else(|_| current_exe.to_path_buf());
+        let cleaned = sanitize_exe_path(current_exe);
+        let resolved = std::fs::canonicalize(&cleaned).unwrap_or(cleaned);
         if let Some(app_dir) = detect_macos_app_bundle(&resolved) {
             return Ok(Self::MacOsAppBundle { app_dir });
         }
@@ -31,6 +32,27 @@ impl InstallLayout {
         Ok(Self::BinDir { bin_dir })
     }
 
+    /// Return the canonical live executable path for `binary_name` (e.g. `"atlify"`, `"atlify-ui"`,
+    /// `"atlify-daemon"`) inside this layout.
+    ///
+    /// Always use this instead of `std::env::current_exe()` after an in-place binary swap: on Linux,
+    /// `/proc/self/exe` resolves to `<path>.old` or `<path> (deleted)` once the running inode has
+    /// been renamed or unlinked, which causes `exec()` / `spawn()` to launch the old binary or fail
+    /// with `ENOENT`.
+    pub fn binary_path(&self, binary_name: &str) -> PathBuf {
+        let file_name = if binary_name.ends_with(std::env::consts::EXE_SUFFIX) {
+            binary_name.to_string()
+        } else {
+            format!("{binary_name}{}", std::env::consts::EXE_SUFFIX)
+        };
+        match self {
+            Self::MacOsAppBundle { app_dir } => {
+                app_dir.join("Contents").join("MacOS").join(file_name)
+            }
+            Self::BinDir { bin_dir } => bin_dir.join(file_name),
+        }
+    }
+
     /// Preferred asset key in `manifest.json` for this OS, architecture, and layout.
     pub fn preferred_asset_key(&self) -> Option<&'static str> {
         match (std::env::consts::OS, std::env::consts::ARCH, self) {
@@ -41,6 +63,18 @@ impl InstallLayout {
             _ => None,
         }
     }
+}
+
+/// Strip Linux `/proc/self/exe` `" (deleted)"` suffixes and `.old`/`.prev` backup suffixes so
+/// path detection and fallback relaunches always target the live executable path.
+pub fn sanitize_exe_path(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    let without_deleted = raw.strip_suffix(" (deleted)").unwrap_or(&raw);
+    let cleaned = without_deleted
+        .strip_suffix(".old")
+        .or_else(|| without_deleted.strip_suffix(".prev"))
+        .unwrap_or(without_deleted);
+    PathBuf::from(cleaned)
 }
 
 /// If `exe_path` is inside `<...>/Something.app/Contents/MacOS/<bin>`, return `<...>/Something.app`.

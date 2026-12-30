@@ -17,7 +17,7 @@ pub use manifest::{
 };
 pub use swap::{
     ApplyOutcome, InstallLayout, apply_staged_payload, cleanup_old_backups,
-    detect_macos_app_bundle, find_binary_in_dir,
+    detect_macos_app_bundle, find_binary_in_dir, sanitize_exe_path,
 };
 
 /// Returns true when background automatic updates are disabled via `ATLIFY_NO_AUTO_UPDATE=1`.
@@ -577,5 +577,40 @@ mod tests {
         cleanup_old_backups(&bin_dir.join(&cli_name));
         assert!(!bin_dir.join(format!("{cli_name}.old")).exists());
         assert!(!bin_dir.join(format!("{ui_name}.old")).exists());
+
+        // Canonical relaunch path must target the newly swapped live binary, never `.old` or ` (deleted)`
+        assert_eq!(
+            outcome.layout.binary_path("atlify"),
+            bin_dir.join(&cli_name)
+        );
+        assert_eq!(
+            outcome.layout.binary_path("atlify-ui"),
+            bin_dir.join(&ui_name)
+        );
+    }
+
+    #[test]
+    fn sanitize_exe_path_and_layout_binary_path_handle_linux_deleted_suffix() {
+        let deleted = PathBuf::from("/home/user/.local/bin/atlify.old (deleted)");
+        assert_eq!(
+            sanitize_exe_path(&deleted),
+            PathBuf::from("/home/user/.local/bin/atlify")
+        );
+        let deleted_plain = PathBuf::from("/home/user/.local/bin/atlify (deleted)");
+        assert_eq!(
+            sanitize_exe_path(&deleted_plain),
+            PathBuf::from("/home/user/.local/bin/atlify")
+        );
+
+        let bundle = InstallLayout::MacOsAppBundle {
+            app_dir: PathBuf::from("/Applications/Atlify.app"),
+        };
+        assert_eq!(
+            bundle.binary_path("atlify"),
+            PathBuf::from(format!(
+                "/Applications/Atlify.app/Contents/MacOS/atlify{}",
+                std::env::consts::EXE_SUFFIX
+            ))
+        );
     }
 }

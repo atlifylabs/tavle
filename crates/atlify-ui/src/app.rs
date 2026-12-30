@@ -740,9 +740,8 @@ impl AtlifyApp {
                             .spawn();
                     }
                     atlify_updater::InstallLayout::BinDir { .. } => {
-                        if let Ok(exe) = std::env::current_exe() {
-                            let _ = std::process::Command::new(exe).args(&args).spawn();
-                        }
+                        let relaunch_exe = outcome.layout.binary_path("atlify-ui");
+                        let _ = std::process::Command::new(relaunch_exe).args(&args).spawn();
                     }
                 }
                 self.staged_update = None;
