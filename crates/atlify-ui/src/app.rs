@@ -300,6 +300,10 @@ pub struct AtlifyApp {
     open_thread: Option<String>,
     feed_scroll: ScrollHandle,
     thread_scroll: ScrollHandle,
+    pending_feed_scroll_bottom: bool,
+    pending_thread_scroll_bottom: bool,
+    feed_scroll_passes: u8,
+    thread_scroll_passes: u8,
     tasks_scroll: ScrollHandle,
     inbox_scroll: ScrollHandle,
     sidebar_collapsed: bool,
@@ -590,6 +594,10 @@ impl AtlifyApp {
             open_thread: None,
             feed_scroll: ScrollHandle::new(),
             thread_scroll: ScrollHandle::new(),
+            pending_feed_scroll_bottom: false,
+            pending_thread_scroll_bottom: false,
+            feed_scroll_passes: 2,
+            thread_scroll_passes: 0,
             tasks_scroll: ScrollHandle::new(),
             inbox_scroll: ScrollHandle::new(),
             sidebar_collapsed: false,
@@ -846,13 +854,60 @@ impl AtlifyApp {
     }
 
     fn apply_dm_snapshot(&mut self, snap: BoardSnapshot) {
-        let count = snap.messages.iter().filter(|m| !m.deleted).count() as i64;
+        let old_count = self
+            .dm_snapshot
+            .as_ref()
+            .filter(|prev| prev.board.board_id == snap.board.board_id)
+            .map(|prev| prev.messages.iter().filter(|m| !m.deleted).count())
+            .unwrap_or(0);
+        let new_count = snap.messages.iter().filter(|m| !m.deleted).count();
+        let should_scroll_feed = self.pending_feed_scroll_bottom
+            || (new_count > old_count && is_scroll_near_bottom(&self.feed_scroll));
+        if should_scroll_feed {
+            self.pending_feed_scroll_bottom = false;
+            self.feed_scroll_passes = 2;
+            self.feed_scroll.scroll_to_bottom();
+        }
         self.seen_dm_counts
-            .insert(snap.board.board_id.clone(), count);
+            .insert(snap.board.board_id.clone(), new_count as i64);
         self.dm_snapshot = Some(snap);
     }
 
     fn apply_snapshot(&mut self, snap: BoardSnapshot) {
+        let prev_snap = self
+            .snapshot
+            .as_ref()
+            .filter(|prev| prev.board.board_id == snap.board.board_id);
+
+        if let Some(tid) = self.open_thread.as_deref() {
+            let old_replies = prev_snap.map(|s| thread_reply_count(s, tid)).unwrap_or(0);
+            let new_replies = thread_reply_count(&snap, tid);
+            let old_typers = prev_snap
+                .map(|s| s.typing.iter().filter(|t| t.thread == tid).count())
+                .unwrap_or(0);
+            let new_typers = snap.typing.iter().filter(|t| t.thread == tid).count();
+            let grew = new_replies > old_replies || new_typers > old_typers;
+            if self.pending_thread_scroll_bottom
+                || (grew && is_scroll_near_bottom(&self.thread_scroll))
+            {
+                self.pending_thread_scroll_bottom = false;
+                self.thread_scroll_passes = 2;
+                self.thread_scroll.scroll_to_bottom();
+            }
+        }
+
+        let old_feed = prev_snap
+            .map(|s| self.active_feed_root_count(s))
+            .unwrap_or(0);
+        let new_feed = self.active_feed_root_count(&snap);
+        if self.pending_feed_scroll_bottom
+            || (new_feed > old_feed && is_scroll_near_bottom(&self.feed_scroll))
+        {
+            self.pending_feed_scroll_bottom = false;
+            self.feed_scroll_passes = 2;
+            self.feed_scroll.scroll_to_bottom();
+        }
+
         if let ActiveView::Channel(active_ch) = &self.view {
             let count = channel_chat_message_count(&snap, active_ch);
             self.seen_channel_counts.insert(active_ch.clone(), count);
@@ -874,6 +929,34 @@ impl AtlifyApp {
                 .insert(active_dm.clone(), dm.message_count);
         }
         self.snapshot = Some(snap);
+    }
+
+    fn active_feed_root_count(&self, snap: &BoardSnapshot) -> usize {
+        match &self.view {
+            ActiveView::Activity => snap
+                .messages
+                .iter()
+                .filter(|m| !m.deleted && m.re.is_none() && m.task.is_none())
+                .count(),
+            ActiveView::Channel(ch) => snap
+                .messages
+                .iter()
+                .filter(|m| !m.deleted && m.re.is_none() && m.task.is_none() && m.channel == *ch)
+                .count(),
+            _ => 0,
+        }
+    }
+
+    fn request_thread_scroll_to_bottom(&mut self) {
+        self.pending_thread_scroll_bottom = false;
+        self.thread_scroll_passes = 2;
+        self.thread_scroll.scroll_to_bottom();
+    }
+
+    fn request_feed_scroll_to_bottom(&mut self) {
+        self.pending_feed_scroll_bottom = false;
+        self.feed_scroll_passes = 2;
+        self.feed_scroll.scroll_to_bottom();
     }
 
     pub fn refresh_now(&self, cx: &mut Context<Self>) {
@@ -959,7 +1042,10 @@ impl AtlifyApp {
         self.react_picker_msg = None;
         match view {
             ActiveView::Activity | ActiveView::Channel(_) | ActiveView::DirectMessage(_) => {
-                self.feed_scroll.scroll_to_bottom();
+                self.request_feed_scroll_to_bottom();
+                if open_dm_id.is_some() {
+                    self.pending_feed_scroll_bottom = true;
+                }
             }
             ActiveView::Tasks => {
                 self.tasks_scroll.set_offset(point(px(0.0), px(0.0)));
@@ -1408,7 +1494,7 @@ impl AtlifyApp {
         cx: &mut Context<Self>,
     ) {
         self.open_thread = Some(msg_id);
-        self.thread_scroll.scroll_to_bottom();
+        self.request_thread_scroll_to_bottom();
         self.reply_input.update(cx, |s, cx| s.focus(window, cx));
         cx.notify();
     }
@@ -2246,6 +2332,8 @@ impl AtlifyApp {
             if let Ok(res) = rx.await {
                 let _ = this.update(cx, |app, cx| match res {
                     Ok(_) => {
+                        app.pending_feed_scroll_bottom = true;
+                        app.feed_scroll_passes = 2;
                         app.feed_scroll.scroll_to_bottom();
                         app.refresh_now(cx);
                     }
@@ -2351,6 +2439,8 @@ impl AtlifyApp {
             if let Ok(res) = rx.await {
                 let _ = this.update(cx, |app, cx| match res {
                     Ok(_) => {
+                        app.pending_thread_scroll_bottom = true;
+                        app.thread_scroll_passes = 2;
                         app.thread_scroll.scroll_to_bottom();
                         app.refresh_now(cx);
                     }
@@ -2452,6 +2542,9 @@ impl AtlifyApp {
                 let _ = this.update(cx, |app, cx| match res {
                     Ok(id) => {
                         app.open_thread = Some(id);
+                        app.pending_thread_scroll_bottom = true;
+                        app.thread_scroll_passes = 2;
+                        app.thread_scroll.scroll_to_bottom();
                         app.refresh_now(cx);
                     }
                     Err(e) => app.set_toast(format!("Task error: {e}"), true, cx),
@@ -5272,7 +5365,7 @@ impl AtlifyApp {
                         }
                         this.react_picker_msg = None;
                         this.open_thread = Some(click_root.clone());
-                        this.thread_scroll.scroll_to_bottom();
+                        this.request_thread_scroll_to_bottom();
                         cx.notify();
                     },
                 ))
@@ -6443,7 +6536,7 @@ impl AtlifyApp {
                                     .hover(|s| s.bg(p.shade))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.open_thread = Some(tid.clone());
-                                        this.thread_scroll.scroll_to_bottom();
+                                        this.request_thread_scroll_to_bottom();
                                         cx.notify();
                                     }))
                                     .flex()
@@ -9050,7 +9143,7 @@ impl AtlifyApp {
                                     .text_color(p.muted)
                                     .hover(|s| s.bg(p.shade_hover).text_color(p.bright))
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.thread_scroll.scroll_to_bottom();
+                                        this.request_thread_scroll_to_bottom();
                                         cx.notify();
                                     }))
                                     .child(lucide(Lucide::ArrowDown).size(px(14.0))),
@@ -9390,7 +9483,44 @@ impl AtlifyApp {
                             )
                             .children(reply_elements),
                     )
-                    .vertical_scrollbar(&self.thread_scroll),
+                    .vertical_scrollbar(&self.thread_scroll)
+                    .when(
+                        self.thread_scroll.max_offset().y > px(40.0)
+                            && (self.thread_scroll.max_offset().y + self.thread_scroll.offset().y)
+                                > px(80.0),
+                        |el| {
+                            el.child(
+                                div()
+                                    .id("thread-jump-latest")
+                                    .occlude()
+                                    .cursor_pointer()
+                                    .absolute()
+                                    .bottom(px(12.0))
+                                    .right(px(20.0))
+                                    .px(px(12.0))
+                                    .py(px(6.0))
+                                    .rounded(px(99.0))
+                                    .bg(p.elevated)
+                                    .border_1()
+                                    .border_color(p.hairline)
+                                    .shadow_md()
+                                    .hover(|s| s.bg(p.shade_hover).border_color(p.muted))
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .text_size(px(11.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(p.bright)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.request_thread_scroll_to_bottom();
+                                        cx.notify();
+                                    }))
+                                    .child(lucide(Lucide::ArrowDown).size(px(12.5)))
+                                    .child("Jump to latest"),
+                            )
+                        },
+                    ),
             )
             .when(!typers.is_empty(), |el| {
                 let verb = if typers.len() == 1 {
@@ -10083,6 +10213,21 @@ fn is_task_message(m: &FoldedMessage, task_roots: &std::collections::HashSet<&st
     m.task.is_some() || m.re.as_deref().is_some_and(|re| task_roots.contains(re))
 }
 
+fn is_scroll_near_bottom(handle: &ScrollHandle) -> bool {
+    let max_y = handle.max_offset().y;
+    if max_y <= px(4.0) {
+        return true;
+    }
+    (max_y + handle.offset().y) <= px(80.0)
+}
+
+fn thread_reply_count(snap: &BoardSnapshot, root_id: &str) -> usize {
+    snap.messages
+        .iter()
+        .filter(|m| !m.deleted && m.re.as_deref() == Some(root_id))
+        .count()
+}
+
 fn channel_chat_message_count(snap: &BoardSnapshot, channel: &str) -> i64 {
     let task_roots = task_root_ids(snap);
     snap.messages
@@ -10093,6 +10238,27 @@ fn channel_chat_message_count(snap: &BoardSnapshot, channel: &str) -> i64 {
 
 impl Render for AtlifyApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.feed_scroll_passes > 0 {
+            self.feed_scroll.scroll_to_bottom();
+            self.feed_scroll_passes -= 1;
+            if self.feed_scroll_passes > 0 {
+                let entity = cx.entity().downgrade();
+                window.on_next_frame(move |_, cx| {
+                    let _ = entity.update(cx, |_, cx| cx.notify());
+                });
+            }
+        }
+        if self.thread_scroll_passes > 0 && self.open_thread.is_some() {
+            self.thread_scroll.scroll_to_bottom();
+            self.thread_scroll_passes -= 1;
+            if self.thread_scroll_passes > 0 {
+                let entity = cx.entity().downgrade();
+                window.on_next_frame(move |_, cx| {
+                    let _ = entity.update(cx, |_, cx| cx.notify());
+                });
+            }
+        }
+
         let p = BoardPalette::for_mode(self.dark_mode);
         let radii = window_corner_radii(window, cx);
         let thread_open = self.open_thread.clone();
@@ -10548,5 +10714,184 @@ mod tests {
             });
             window.refresh();
         });
+    }
+
+    #[gpui_kit::test]
+    async fn thread_drawer_auto_scrolls_to_bottom_on_open_and_on_new_replies(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .unwrap(),
+        );
+
+        let (engine, snap, root_msg_id) = rt.block_on(async {
+            let mut cfg = NodeConfig::local_only(dir.path());
+            cfg.handle = Some("alice".into());
+            cfg.default_board = Some("engineering".into());
+            let engine = BoardEngine::open(cfg).await.unwrap();
+            let post = engine
+                .post(
+                    "engineering",
+                    PostInput {
+                        channel: "general".into(),
+                        text: "Long thread root".into(),
+                        labels: Default::default(),
+                        attachments: vec![],
+                        profile: None,
+                        client_id: None,
+                    },
+                )
+                .await
+                .unwrap();
+            for i in 1..=28 {
+                let _ = engine
+                    .reply(
+                        "engineering",
+                        atlify_core::ReplyInput {
+                            re: post.msg_id.clone(),
+                            text: format!(
+                                "Reply #{i}: verifying sticky bottom auto-scroll inside thread drawer"
+                            ),
+                            labels: Default::default(),
+                            attachments: vec![],
+                            profile: None,
+                        },
+                    )
+                    .await
+                    .unwrap();
+            }
+            let snap = engine.board_snapshot("engineering").await.unwrap();
+            (engine, snap, post.msg_id)
+        });
+
+        let backend = UiBackend::from_engine(engine.clone(), "engineering");
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            super::register_keybindings(cx);
+        });
+
+        let app_handle = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let app_slot = app_handle.clone();
+        let (_window, vcx) = cx.add_window_view(move |window, cx| {
+            let view = cx.new(|cx| {
+                AtlifyApp::new_for_test(rt.clone(), backend, Some(snap), false, window, cx)
+            });
+            *app_slot.borrow_mut() = Some(view.clone());
+            Root::new(view, window, cx)
+        });
+
+        let app_entity = app_handle.borrow().clone().unwrap();
+
+        // 1. Opening a long thread must scroll all the way to the bottom
+        vcx.update(|window, cx| {
+            app_entity.update(cx, |app, cx| {
+                app.open_thread_and_focus(root_msg_id.clone(), window, cx);
+            });
+            window.refresh();
+        });
+        vcx.update(|window, _| {
+            window.refresh();
+        });
+        let (max_before, off_before) = vcx.read(|cx| {
+            let app = app_entity.read(cx);
+            (
+                app.thread_scroll.max_offset().y,
+                app.thread_scroll.offset().y,
+            )
+        });
+        assert!(
+            max_before > gpui_kit::px(100.0),
+            "expected overflowing thread drawer, got max_offset={max_before:?}"
+        );
+        assert!(
+            (max_before + off_before) <= gpui_kit::px(2.0),
+            "thread must auto-scroll to bottom on open: max={max_before:?}, offset={off_before:?}"
+        );
+
+        // 2. Incoming reply while pinned at bottom must auto-scroll to the new bottom
+        let snap_after_reply = {
+            let eng = engine.clone();
+            let rid = root_msg_id.clone();
+            let rt_bg = tokio::runtime::Runtime::new().unwrap();
+            rt_bg.block_on(async move {
+                let _ = eng
+                    .reply(
+                        "engineering",
+                        atlify_core::ReplyInput {
+                            re: rid,
+                            text: "Brand new reply #29 arriving while pinned at bottom".into(),
+                            labels: Default::default(),
+                            attachments: vec![],
+                            profile: None,
+                        },
+                    )
+                    .await
+                    .unwrap();
+                eng.board_snapshot("engineering").await.unwrap()
+            })
+        };
+        vcx.update(|window, cx| {
+            app_entity.update(cx, |app, cx| {
+                app.apply_snapshot(snap_after_reply);
+                cx.notify();
+            });
+            window.refresh();
+        });
+        vcx.update(|window, _| {
+            window.refresh();
+        });
+        let (max_after, off_after) = vcx.read(|cx| {
+            let app = app_entity.read(cx);
+            (
+                app.thread_scroll.max_offset().y,
+                app.thread_scroll.offset().y,
+            )
+        });
+        assert!(max_after > max_before);
+        assert!(
+            (max_after + off_after) <= gpui_kit::px(2.0),
+            "thread must stay pinned to bottom on incoming reply: max={max_after:?}, offset={off_after:?}"
+        );
+
+        // 3. If the user manually scrolls up to the top, an incoming reply must NOT yank them down
+        let snap_scrolled_up = {
+            let eng = engine.clone();
+            let rid = root_msg_id.clone();
+            let rt_bg = tokio::runtime::Runtime::new().unwrap();
+            rt_bg.block_on(async move {
+                let _ = eng
+                    .reply(
+                        "engineering",
+                        atlify_core::ReplyInput {
+                            re: rid,
+                            text: "Reply #30 arriving while user scrolled up".into(),
+                            labels: Default::default(),
+                            attachments: vec![],
+                            profile: None,
+                        },
+                    )
+                    .await
+                    .unwrap();
+                eng.board_snapshot("engineering").await.unwrap()
+            })
+        };
+        vcx.update(|window, cx| {
+            app_entity.update(cx, |app, cx| {
+                app.thread_scroll
+                    .set_offset(gpui_kit::point(gpui_kit::px(0.0), gpui_kit::px(0.0)));
+                app.apply_snapshot(snap_scrolled_up);
+                cx.notify();
+            });
+            window.refresh();
+        });
+        let off_top = vcx.read(|cx| app_entity.read(cx).thread_scroll.offset().y);
+        assert!(
+            off_top.abs() <= gpui_kit::px(2.0),
+            "incoming reply should not yank user down when scrolled up: offset={off_top:?}"
+        );
     }
 }
