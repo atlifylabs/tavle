@@ -1513,7 +1513,12 @@ impl BoardEngine {
 
     pub async fn revoke_member(&self, board_ref: &str, target_pubkey: &str) -> CoreResult<u32> {
         let board = self.resolve_board(board_ref).await?;
-        let target = target_pubkey.to_ascii_lowercase();
+        let trimmed = target_pubkey.trim();
+        let target = trimmed
+            .strip_prefix("atlify:user:")
+            .unwrap_or(trimmed)
+            .trim()
+            .to_ascii_lowercase();
         self.commit_events(
             &board.board_id,
             vec![(

@@ -1692,9 +1692,13 @@ impl AtlifyApp {
                     );
 
                     // 2. Delegated agents across the board (owner-qualified whenever a name clashes!)
+                    let revoked_pks = atlify_core::revoked_member_pubkeys(&snap.members);
                     let mut agent_entries: Vec<(String, String, String, String)> = Vec::new();
                     let mut seen_agent_keys = std::collections::HashSet::<String>::new();
                     for a in &snap.actors {
+                        if atlify_core::is_actor_revoked(a, &revoked_pks) {
+                            continue;
+                        }
                         let via = a
                             .via
                             .as_ref()
@@ -1938,7 +1942,11 @@ impl AtlifyApp {
                     }
                 }
             }
+            let revoked_pks = atlify_core::revoked_member_pubkeys(&snap.members);
             for a in &snap.actors {
+                if atlify_core::is_actor_revoked(a, &revoked_pks) {
+                    continue;
+                }
                 if a.id
                     .split_once('+')
                     .is_some_and(|(_, p)| !p.eq_ignore_ascii_case(&a.name))
@@ -7130,7 +7138,11 @@ impl AtlifyApp {
                 }
             };
 
+            let revoked_pks = atlify_core::revoked_member_pubkeys(&snap.members);
             for a in &snap.actors {
+                if atlify_core::is_actor_revoked(a, &revoked_pks) {
+                    continue;
+                }
                 if a.id
                     .split_once('+')
                     .is_some_and(|(_, p)| !p.eq_ignore_ascii_case(&a.name))
@@ -9009,8 +9021,13 @@ impl AtlifyApp {
                                         assignees.push(Some(h.to_string()));
                                     }
                                 }
+                                let revoked_pks =
+                                    atlify_core::revoked_member_pubkeys(&snap.members);
                                 for a in &snap.actors {
-                                    if a.id.ends_with("+agy") || a.via.is_none() {
+                                    if a.id.ends_with("+agy")
+                                        || a.via.is_none()
+                                        || atlify_core::is_actor_revoked(a, &revoked_pks)
+                                    {
                                         continue;
                                     }
                                     let q = if a.handle.contains('/') {

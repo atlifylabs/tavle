@@ -2032,9 +2032,7 @@ async fn async_main() -> Result<()> {
             }
             Command::Revoke { pubkey } => {
                 let new_epoch = match &handle {
-                    BackendHandle::Remote(_) => {
-                        bail!("revoke is supported in direct storage mode or via HTTP")
-                    }
+                    BackendHandle::Remote(c) => c.revoke_member(&board, pubkey).await?,
                     BackendHandle::Local(e) => e.revoke_member(&board, pubkey).await?,
                 };
                 emit(
@@ -2710,8 +2708,8 @@ async fn async_main() -> Result<()> {
                 }
                 GrantsCmd::Revoke { id } => {
                     match &handle {
+                        BackendHandle::Remote(c) => c.revoke_grant(&board, id, profile).await?,
                         BackendHandle::Local(e) => e.revoke_grant(&board, id, profile).await?,
-                        BackendHandle::Remote(_) => bail!("revoke grant via direct storage"),
                     }
                     emit(cli.json, &json!({ "revoked": id }), || {
                         println!("Revoked grant {id}")

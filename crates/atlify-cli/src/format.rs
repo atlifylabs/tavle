@@ -121,11 +121,13 @@ pub(crate) fn compact_thread_summary(summary: &ThreadSummary, actors: &[FoldedAc
 }
 
 pub(crate) fn collect_agent_summaries(snap: &BoardSnapshot) -> Vec<Value> {
+    let revoked_pks = atlify_core::revoked_member_pubkeys(&snap.members);
     snap.actors
         .iter()
         .filter(|a| {
             a.kind == "agent"
                 && a.via.is_some()
+                && !atlify_core::is_actor_revoked(a, &revoked_pks)
                 && !a
                     .id
                     .split_once('+')

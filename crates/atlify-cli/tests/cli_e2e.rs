@@ -785,3 +785,127 @@ fn cli_update_sign_and_status_roundtrip() {
     assert_eq!(status["current_version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(status["channel"], "stable");
 }
+
+#[test]
+fn cli_revoke_works_against_running_node_and_hides_revoked_members_agents() {
+    let dir = tempdir().unwrap();
+    let alice_dir = dir.path().join("alice");
+    let bob_dir = dir.path().join("bob");
+    let a_str = alice_dir.to_str().unwrap();
+    let b_str = bob_dir.to_str().unwrap();
+
+    let _guard_a = StopNodeGuard(alice_dir.clone());
+    let _guard_b = StopNodeGuard(bob_dir.clone());
+
+    // Start Alice detached so CLI commands talk to her running node via BackendHandle::Remote
+    let started = run_atlify(&[
+        "--storage",
+        a_str,
+        "--board",
+        "engineering",
+        "--json",
+        "start",
+        "--handle",
+        "alice",
+        "--port",
+        "0",
+        "--detach",
+        "--relay",
+        "disabled",
+        "--discovery",
+        "local-only",
+    ]);
+    assert_eq!(started["detached"], true);
+
+    let _ = run_atlify(&[
+        "--storage",
+        a_str,
+        "--json",
+        "agents",
+        "set",
+        "agy/lead=manage",
+    ]);
+
+    let invite = run_atlify(&["--storage", a_str, "--json", "invite"]);
+    let ticket = invite["ticket"].as_str().unwrap().to_string();
+
+    let joined = run_atlify(&[
+        "--storage",
+        b_str,
+        "--json",
+        "join",
+        &ticket,
+        "--handle",
+        "bob",
+        "--start",
+        "--detach",
+        "--port",
+        "0",
+        "--relay",
+        "disabled",
+        "--discovery",
+        "local-only",
+    ]);
+    assert_eq!(joined["detached"], true);
+
+    let bob_whoami = run_atlify(&["--storage", b_str, "--json", "whoami"]);
+    let bob_pubkey = bob_whoami["pubkey"].as_str().unwrap().to_string();
+
+    // Register an agent on Bob and sync both peers so Alice sees Bob's agent
+    let _ = run_atlify(&[
+        "--storage",
+        b_str,
+        "--json",
+        "agents",
+        "set",
+        "agy/fde=contributor",
+    ]);
+    let _ = run_atlify(&["--storage", b_str, "--json", "sync"]);
+    let _ = run_atlify(&["--storage", a_str, "--json", "sync"]);
+
+    let agents_before = run_atlify(&["--storage", a_str, "--json", "agents"]);
+    let listed_before = agents_before["agents"].as_array().unwrap();
+    assert!(
+        listed_before
+            .iter()
+            .any(|a| a["profile"] == "agy/fde" && a["via"] == "bob"),
+        "expected bob's agy/fde before revoke, got: {agents_before}"
+    );
+
+    // Revoke Bob through Alice's running detached node (BackendHandle::Remote -> HTTP POST /revoke)
+    let revoked = run_atlify(&["--storage", a_str, "--json", "revoke", &bob_pubkey]);
+    assert_eq!(revoked["ok"], true);
+    assert_eq!(revoked["new_epoch"], 2);
+
+    // After revocation, Bob's agent must be hidden from both `atlify agents` and `atlify digest`,
+    // while Alice's active agent remains listed.
+    let agents_after = run_atlify(&["--storage", a_str, "--json", "agents"]);
+    let listed_after = agents_after["agents"].as_array().unwrap();
+    assert!(
+        !listed_after
+            .iter()
+            .any(|a| a["profile"] == "agy/fde" && a["via"] == "bob"),
+        "revoked member's agent should not appear in `atlify agents`: {agents_after}"
+    );
+    assert!(
+        listed_after
+            .iter()
+            .any(|a| a["profile"] == "agy/lead" && a["via"] == "alice"),
+        "active member's agent should remain in `atlify agents`: {agents_after}"
+    );
+
+    let digest_after = run_atlify(&["--storage", a_str, "--json", "digest"]);
+    let digest_agents = digest_after["agents"].as_array().unwrap();
+    assert!(
+        !digest_agents
+            .iter()
+            .any(|a| a["profile"] == "agy/fde" && a["via"] == "bob"),
+        "revoked member's agent should not appear in `atlify digest`: {digest_after}"
+    );
+    assert!(
+        digest_agents
+            .iter()
+            .any(|a| a["profile"] == "agy/lead" && a["via"] == "alice"),
+        "active member's agent should remain in `atlify digest`: {digest_after}"
+    );
+}

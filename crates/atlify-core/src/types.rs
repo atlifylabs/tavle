@@ -398,6 +398,51 @@ pub fn display_actor(actor_id: &str, actors: &[FoldedActor]) -> String {
     actor_id.to_string()
 }
 
+/// Extract lowercase pubkey hex for every revoked member in a snapshot's `members` list.
+pub fn revoked_member_pubkeys(members: &[Value]) -> std::collections::HashSet<String> {
+    members
+        .iter()
+        .filter(|m| m.get("revoked").and_then(|v| v.as_bool()).unwrap_or(false))
+        .filter_map(|m| m.get("pubkey").and_then(|v| v.as_str()))
+        .map(|pk| {
+            let trimmed = pk.trim();
+            trimmed
+                .strip_prefix("atlify:user:")
+                .unwrap_or(trimmed)
+                .trim()
+                .to_ascii_lowercase()
+        })
+        .filter(|pk| !pk.is_empty())
+        .collect()
+}
+
+/// Returns true if `actor` (or its `via` host principal) belongs to a revoked board member.
+pub fn is_actor_revoked(
+    actor: &FoldedActor,
+    revoked_pubkeys: &std::collections::HashSet<String>,
+) -> bool {
+    if revoked_pubkeys.is_empty() {
+        return false;
+    }
+    let extract = |raw: &str| {
+        let base = raw.split_once('+').map(|(p, _)| p).unwrap_or(raw).trim();
+        base.strip_prefix("atlify:user:")
+            .unwrap_or(base)
+            .trim()
+            .to_ascii_lowercase()
+    };
+    if let Some(via_id) = actor
+        .via
+        .as_ref()
+        .and_then(|v| v.get("id"))
+        .and_then(|v| v.as_str())
+        && revoked_pubkeys.contains(&extract(via_id))
+    {
+        return true;
+    }
+    revoked_pubkeys.contains(&extract(&actor.id))
+}
+
 /// Short monogram letter for an actor avatar box (matches Board's square initial badge).
 pub fn actor_monogram(display_name: &str) -> String {
     display_name
@@ -435,4 +480,49 @@ pub fn sha256_hex(input: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(input);
     hex::encode(h.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sample_actor(id: &str, via_id: Option<&str>) -> FoldedActor {
+        FoldedActor {
+            id: id.into(),
+            kind: "agent".into(),
+            handle: "peer/agy/fde".into(),
+            name: "agy/fde".into(),
+            avatar: None,
+            via: via_id.map(|vid| json!({ "id": vid, "handle": "peer" })),
+            platform: None,
+            person: None,
+            host: false,
+            verified: false,
+            delegation_can: None,
+        }
+    }
+
+    #[test]
+    fn revoked_member_pubkeys_and_actor_filtering_match_host_principals() {
+        let members = vec![
+            json!({ "pubkey": "AAAA1111", "handle": "alice", "revoked": false }),
+            json!({ "pubkey": "BBBB2222", "handle": "fde", "revoked": true }),
+        ];
+        let revoked = revoked_member_pubkeys(&members);
+        assert!(revoked.contains("bbbb2222"));
+        assert!(!revoked.contains("aaaa1111"));
+
+        let active_agent = sample_actor(
+            "atlify:user:aaaa1111+agy/lead",
+            Some("atlify:user:aaaa1111"),
+        );
+        let revoked_agent_via =
+            sample_actor("atlify:user:bbbb2222+agy/fde", Some("atlify:user:BBBB2222"));
+        let revoked_agent_id_only = sample_actor("atlify:user:bbbb2222+agy/fde", None);
+
+        assert!(!is_actor_revoked(&active_agent, &revoked));
+        assert!(is_actor_revoked(&revoked_agent_via, &revoked));
+        assert!(is_actor_revoked(&revoked_agent_id_only, &revoked));
+    }
 }
