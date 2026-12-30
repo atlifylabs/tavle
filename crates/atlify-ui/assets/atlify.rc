@@ -3,8 +3,8 @@
 1 ICON "atlify.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,1,2,0
-PRODUCTVERSION 0,1,2,0
+FILEVERSION 0,1,3,0
+PRODUCTVERSION 0,1,3,0
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
@@ -14,8 +14,8 @@ BEGIN
             VALUE "ProductName", "Atlify"
             VALUE "InternalName", "atlify-ui"
             VALUE "OriginalFilename", "atlify-ui.exe"
-            VALUE "FileVersion", "0.1.2"
-            VALUE "ProductVersion", "0.1.2"
+            VALUE "FileVersion", "0.1.3"
+            VALUE "ProductVersion", "0.1.3"
         END
     END
     BLOCK "VarFileInfo"
