@@ -2,6 +2,11 @@
 target/
 dist/
 
+# Generated mobile FFI packages & Xcode projects
+apps/ios/Packages/
+apps/ios/Atlify.xcodeproj/
+apps/android/atlify-mobile-ffi/
+
 # Local Atlify node storage & test workspaces
 .atlify/
 .atlify-*/

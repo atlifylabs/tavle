@@ -8,6 +8,7 @@ members = [
     "crates/atlify-sync",
     "crates/atlify-updater",
     "crates/atlify-core",
+    "crates/atlify-mobile-ffi",
     "crates/atlify-daemon",
     "crates/atlify-cli",
     "crates/atlify-ui",
