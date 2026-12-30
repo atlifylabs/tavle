@@ -897,6 +897,7 @@ dependencies = [
  "atlify-updater",
  "chrono",
  "clap",
+ "embed-resource",
  "gpui-kit",
  "serde_json",
  "tempfile",
