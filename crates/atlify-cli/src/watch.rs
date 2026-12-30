@@ -775,10 +775,11 @@ pub async fn run_watch(
 
     let mut emitted: usize = 0;
     let mut seen_task_msg_ids: HashSet<String> = HashSet::new();
+    let mut consecutive_poll_errors: u32 = 0;
 
     let result: Result<()> = async {
         loop {
-            let watched = resolve_watched_boards(
+            let watched = match resolve_watched_boards(
                 handle,
                 board,
                 profile,
@@ -786,7 +787,27 @@ pub async fn run_watch(
                 args.peer_dms,
                 args.all_dms,
             )
-            .await?;
+            .await
+            {
+                Ok(w) => {
+                    consecutive_poll_errors = 0;
+                    w
+                }
+                Err(err) if matches!(handle, BackendHandle::Remote(_)) => {
+                    consecutive_poll_errors += 1;
+                    // Tolerate brief local node restarts (e.g., silent auto-update self-reexec)
+                    // without disturbing running AI agents or dropping cursors.
+                    if consecutive_poll_errors > 30 {
+                        return Err(err);
+                    }
+                    let backoff_ms = (250u64 << consecutive_poll_errors.min(3)).min(2000);
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_millis(backoff_ms)) => continue,
+                        _ = tokio::signal::ctrl_c() => return Ok(()),
+                    }
+                }
+                Err(err) => return Err(err),
+            };
             let mut cursors_dirty = false;
 
             for wb in &watched {
@@ -795,7 +816,14 @@ pub async fn run_watch(
                     cursors_dirty = true;
                     0
                 });
-                let (events, _) = poll_board_events(handle, &wb.board_id, after, 100).await?;
+                let (events, _) = match poll_board_events(handle, &wb.board_id, after, 100).await {
+                    Ok(res) => res,
+                    Err(_) if matches!(handle, BackendHandle::Remote(_)) => {
+                        // Node likely mid-restart; retry on next poll tick without advancing cursors.
+                        continue;
+                    }
+                    Err(err) => return Err(err),
+                };
                 if events.is_empty() {
                     continue;
                 }

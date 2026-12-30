@@ -18,6 +18,7 @@ pub enum UiBackend {
     Remote {
         client: NodeClient,
         default_board: String,
+        storage_dir: PathBuf,
     },
 }
 
@@ -54,6 +55,7 @@ impl UiBackend {
             return Ok(Self::Remote {
                 client,
                 default_board: board,
+                storage_dir: cfg.storage.clone(),
             });
         }
 
@@ -63,6 +65,7 @@ impl UiBackend {
             return Ok(Self::Remote {
                 client,
                 default_board: board,
+                storage_dir: cfg.storage.clone(),
             });
         }
 
@@ -118,6 +121,13 @@ impl UiBackend {
                 .trim_start_matches("http://")
                 .trim_start_matches("https://")
                 .to_string(),
+        }
+    }
+
+    pub fn storage_dir(&self) -> PathBuf {
+        match self {
+            Self::Embedded { engine, .. } => engine.storage_dir.clone(),
+            Self::Remote { storage_dir, .. } => storage_dir.clone(),
         }
     }
 

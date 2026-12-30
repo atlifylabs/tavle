@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 atlify-core = { path = "../atlify-core" }
 atlify-storage = { path = "../atlify-storage" }
+atlify-updater = { path = "../atlify-updater" }
 
 gpui-kit = { workspace = true }
 tokio = { workspace = true }

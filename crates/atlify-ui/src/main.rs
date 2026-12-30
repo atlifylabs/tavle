@@ -252,6 +252,10 @@ fn main() {
         std::env::args_os().filter(|a| a.to_str().map(|s| !s.starts_with("-psn_")).unwrap_or(true));
     let args = Args::parse_from(filtered_args);
     let storage = resolve_storage_dir(args.storage);
+    if let Ok(exe) = std::env::current_exe() {
+        let u_cfg = atlify_updater::UpdateConfig::from_env(&storage, "ui");
+        atlify_updater::mark_boot_healthy(&u_cfg, &exe);
+    }
     let cfg = UiLaunchConfig {
         storage,
         board: args.board,

@@ -13,6 +13,10 @@ on:
         description: "Which platforms to build (all, macos, linux, windows)"
         required: false
         default: "all"
+      rollout_percent:
+        description: "Staged rollout percentage (0-100) written into manifest.json"
+        required: false
+        default: "100"
 
 permissions:
   contents: write
@@ -178,7 +182,7 @@ jobs:
     name: Publish GitHub Release
     needs: [meta, macos, windows, linux]
     if: always() && (needs.macos.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -186,18 +190,78 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Upload assets & checksums to GitHub Release
+      - name: Generate signed manifest, checksums, and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          ATLIFY_RELEASE_SIGNING_KEY: ${{ secrets.ATLIFY_RELEASE_SIGNING_KEY }}
           TAG: ${{ needs.meta.outputs.tag }}
           VER: ${{ needs.meta.outputs.ver }}
+          REPO: ${{ github.repository }}
+          ROLLOUT_PERCENT: ${{ inputs.rollout_percent || '100' }}
         run: |
           cd release-assets
-          sha256sum * > SHA256SUMS.txt
-          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber
+          rm -f SHA256SUMS.txt manifest.json manifest.json.sig
+
+          # Generate release manifest.json for automatic silent updates
+          python3 - <<'PY' > manifest.json
+          import datetime, hashlib, json, os
+
+          ver = os.environ["VER"]
+          tag = os.environ["TAG"]
+          repo = os.environ["REPO"]
+          rollout = max(0, min(100, int(os.environ.get("ROLLOUT_PERCENT", "100"))))
+          channel = "beta" if "-" in ver else "stable"
+          base_url = f"https://github.com/{repo}/releases/download/{tag}"
+
+          specs = [
+              ("macos-arm64-dmg", f"atlify-{ver}-macos-arm64.dmg", "macos-dmg"),
+              ("macos-arm64-tar", f"atlify-{ver}-macos-arm64.tar.gz", "tar.gz"),
+              ("linux-x86_64",    f"atlify-{ver}-linux-x86_64.tar.gz", "tar.gz"),
+              ("windows-x86_64",  f"atlify-{ver}-windows-x86_64.zip", "zip"),
+          ]
+          assets = {}
+          for key, filename, kind in specs:
+              if not os.path.isfile(filename):
+                  continue
+              h = hashlib.sha256()
+              with open(filename, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              assets[key] = {
+                  "name": filename,
+                  "url": f"{base_url}/{filename}",
+                  "sha256": h.hexdigest(),
+                  "size": os.path.getsize(filename),
+                  "kind": kind,
+              }
+
+          manifest = {
+              "version": ver,
+              "tag": tag,
+              "channel": channel,
+              "rollout_percent": rollout,
+              "min_protocol_version": 1,
+              "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "assets": assets,
+          }
+          print(json.dumps(manifest, indent=2))
+          PY
+
+          # Sign manifest.json with Ed25519 release signing key using the just-built Linux atlify CLI
+          if [ -n "${ATLIFY_RELEASE_SIGNING_KEY:-}" ] && [ -f "atlify-${VER}-linux-x86_64.tar.gz" ]; then
+            TMP_BIN="$(mktemp -d)"
+            tar -xzf "atlify-${VER}-linux-x86_64.tar.gz" -C "$TMP_BIN"
+            "${TMP_BIN}/atlify-${VER}-linux-x86_64/atlify" update sign \
+              --manifest manifest.json \
+              --out manifest.json.sig
+            rm -rf "$TMP_BIN"
+          fi
+
+          sha256sum atlify-* > SHA256SUMS.txt
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" * --repo "$REPO" --clobber
           else
-            gh release create "$TAG" * --repo "${{ github.repository }}" \
+            gh release create "$TAG" * --repo "$REPO" \
               --title "Atlify ${VER}" \
               --generate-notes
           fi

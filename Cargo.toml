@@ -6,6 +6,7 @@ members = [
     "crates/atlify-storage",
     "crates/atlify-network",
     "crates/atlify-sync",
+    "crates/atlify-updater",
     "crates/atlify-core",
     "crates/atlify-daemon",
     "crates/atlify-cli",
@@ -13,7 +14,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/kongeskog/atlify"

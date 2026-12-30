@@ -337,6 +337,8 @@ pub struct AtlifyApp {
     delegate_role: &'static str,
     join_blind: bool,
     live_connected: bool,
+    staged_update: Option<atlify_updater::StagedUpdate>,
+    update_applying: bool,
 
     // Per-channel & per-DM unread tracking (path/dm_id -> seen message count)
     seen_channel_counts: HashMap<String, i64>,
@@ -620,6 +622,8 @@ impl AtlifyApp {
             delegate_role: "contributor",
             join_blind: false,
             live_connected: true,
+            staged_update: None,
+            update_applying: false,
             seen_channel_counts,
             seen_dm_counts,
             last_typing_ping: None,
@@ -643,8 +647,110 @@ impl AtlifyApp {
 
         if start_live_loop {
             app.start_live_refresh_loop(cx);
+            app.start_background_updater(cx);
         }
         app
+    }
+
+    fn update_config(&self) -> atlify_updater::UpdateConfig {
+        let seed = self
+            .snapshot
+            .as_ref()
+            .map(|s| s.me.pubkey.clone())
+            .unwrap_or_else(|| "ui".into());
+        atlify_updater::UpdateConfig::from_env(self.backend.storage_dir(), seed)
+    }
+
+    fn start_background_updater(&mut self, cx: &mut Context<Self>) {
+        let u_cfg = self.update_config();
+        if let Some(staged) = atlify_updater::load_ready_staged_update(&u_cfg) {
+            self.staged_update = Some(staged);
+        }
+        if atlify_updater::auto_update_disabled() {
+            return;
+        }
+        let rt = self.rt.clone();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<atlify_updater::StagedUpdate>();
+        rt.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            let mut interval = tokio::time::interval(Duration::from_secs(4 * 3600));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                interval.tick().await;
+                let Ok(exe) = std::env::current_exe() else {
+                    break;
+                };
+                match atlify_updater::check_and_stage_background(&u_cfg, &exe).await {
+                    Ok(Some(staged)) => {
+                        let _ = tx.send(staged);
+                        break;
+                    }
+                    Ok(None) => {}
+                    Err(_err) => {}
+                }
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            while let Some(staged) = rx.recv().await {
+                if this
+                    .update(cx, |app, cx| {
+                        app.staged_update = Some(staged);
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn apply_update_and_relaunch(&mut self, cx: &mut Context<Self>) {
+        let Some(staged) = self.staged_update.clone() else {
+            return;
+        };
+        if self.update_applying {
+            return;
+        }
+        self.update_applying = true;
+        cx.notify();
+
+        let u_cfg = self.update_config();
+        match atlify_updater::apply_ready_staged_update(&u_cfg, &staged) {
+            Ok(outcome) => {
+                // Relaunch the updated desktop app (passing original CLI args) then exit cleanly.
+                let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+                match outcome.layout {
+                    atlify_updater::InstallLayout::MacOsAppBundle { ref app_dir } => {
+                        let _ = std::process::Command::new("open")
+                            .arg("-n")
+                            .arg(app_dir)
+                            .arg("--args")
+                            .args(&args)
+                            .spawn();
+                    }
+                    atlify_updater::InstallLayout::BinDir { .. } => {
+                        if let Ok(exe) = std::env::current_exe() {
+                            let _ = std::process::Command::new(exe).args(&args).spawn();
+                        }
+                    }
+                }
+                self.staged_update = None;
+                cx.quit();
+            }
+            Err(err) => {
+                self.update_applying = false;
+                self.set_toast(format!("Update failed: {err}"), true, cx);
+            }
+        }
+    }
+
+    fn apply_staged_update_silently(&mut self) {
+        if let Some(staged) = self.staged_update.take() {
+            let u_cfg = self.update_config();
+            let _ = atlify_updater::apply_ready_staged_update(&u_cfg, &staged);
+        }
     }
 
     fn start_live_refresh_loop(&mut self, cx: &mut Context<Self>) {
@@ -3393,6 +3499,48 @@ impl AtlifyApp {
                             .items_center()
                             .gap(px(6.0))
                             .flex_shrink_0()
+                            .when_some(self.staged_update.clone(), |el, staged| {
+                                let applying = self.update_applying;
+                                el.child(
+                                    div()
+                                        .id("tb-update-ready")
+                                        .occlude()
+                                        .cursor_pointer()
+                                        .h(px(28.0))
+                                        .px(px(10.0))
+                                        .rounded(px(99.0))
+                                        .bg(p.blue_soft)
+                                        .hover(|s| s.opacity(0.85))
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(5.0))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _, window, cx| {
+                                                window.prevent_default();
+                                                cx.stop_propagation();
+                                                this.apply_update_and_relaunch(cx);
+                                            }),
+                                        )
+                                        .child(
+                                            lucide(Lucide::ArrowUp)
+                                                .size(px(11.5))
+                                                .text_color(p.blue),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(11.0))
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(p.blue)
+                                                .child(if applying {
+                                                    "Updating...".to_string()
+                                                } else {
+                                                    format!("v{} · Restart", staged.version)
+                                                }),
+                                        ),
+                                )
+                            })
                             .child(
                                 div()
                                     .id("tb-p2p-sync")
@@ -9877,9 +10025,10 @@ impl Render for AtlifyApp {
             .on_action(cx.listener(|this, _: &EscapeAction, window, cx| {
                 this.handle_escape(window, cx);
             }))
-            .on_action(|_: &QuitApp, _, cx| {
+            .on_action(cx.listener(|this, _: &QuitApp, _, cx| {
+                this.apply_staged_update_silently();
                 cx.quit();
-            })
+            }))
             .relative()
             .size_full()
             .overflow_hidden()

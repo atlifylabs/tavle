@@ -662,7 +662,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "atlify-core",
@@ -671,9 +671,12 @@ dependencies = [
  "atlify-protocol",
  "atlify-storage",
  "atlify-sync",
+ "atlify-updater",
  "chrono",
  "clap",
+ "ed25519-dalek 2.2.0",
  "futures-util",
+ "hex",
  "reqwest 0.13.5",
  "serde",
  "serde_json",
@@ -686,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -719,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-daemon"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -760,7 +763,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-identity"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -786,7 +789,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-network"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -813,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-protocol"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -832,7 +835,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-storage"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -855,7 +858,7 @@ dependencies = [
 
 [[package]]
 name = "atlify-sync"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -886,11 +889,12 @@ dependencies = [
 
 [[package]]
 name = "atlify-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "atlify-core",
  "atlify-storage",
+ "atlify-updater",
  "chrono",
  "clap",
  "gpui-kit",
@@ -898,6 +902,24 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "atlify-updater"
+version = "0.1.2"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "chrono",
+ "ed25519-dalek 2.2.0",
+ "hex",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

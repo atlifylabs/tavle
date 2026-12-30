@@ -389,6 +389,26 @@ enum Command {
         blind: bool,
         #[arg(long)]
         no_network: bool,
+        /// Internal: preserve bearer auth token across seamless auto-update restarts
+        #[arg(long, env = "ATLIFY_NODE_TOKEN", hide = true)]
+        auth_token: Option<String>,
+    },
+    /// Check, stage, or apply signed Atlify updates (or sign release manifests)
+    Update {
+        /// Only check whether an update is available without downloading or applying
+        #[arg(long)]
+        check: bool,
+        /// Download and verify the update into staging without swapping live binaries
+        #[arg(long)]
+        stage_only: bool,
+        /// Release channel (`stable`, `beta`, `canary`)
+        #[arg(long, env = "ATLIFY_UPDATE_CHANNEL")]
+        channel: Option<String>,
+        /// Override signed manifest URL
+        #[arg(long, env = "ATLIFY_UPDATE_URL")]
+        manifest_url: Option<String>,
+        #[command(subcommand)]
+        sub: Option<UpdateCmd>,
     },
     /// Gracefully stop a running Atlify node
     Stop,
@@ -597,6 +617,21 @@ enum Command {
     Wait {
         #[command(flatten)]
         args: ListenArgs,
+    },
+}
+
+#[derive(Subcommand)]
+enum UpdateCmd {
+    /// Show current version, install layout, staged update, and auto-update status
+    Status,
+    /// Sign a release manifest.json using Ed25519 key in ATLIFY_RELEASE_SIGNING_KEY
+    Sign {
+        /// Path to manifest.json to sign
+        #[arg(long)]
+        manifest: PathBuf,
+        /// Path to write hex Ed25519 signature (defaults to <manifest>.sig)
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -1130,6 +1165,7 @@ async fn async_main() -> Result<()> {
             replica,
             blind,
             no_network,
+            auth_token,
         } => {
             if *detach {
                 if let Some((_, existing)) = NodeClient::probe_storage(&cli.storage).await {
@@ -1192,6 +1228,12 @@ async fn async_main() -> Result<()> {
             cfg.blind = *blind;
 
             let engine = BoardEngine::open(cfg).await?;
+            let me = engine.whoami().await;
+            let update_cfg = atlify_updater::UpdateConfig::from_env(&cli.storage, &me.pubkey);
+            if let Ok(exe) = std::env::current_exe() {
+                atlify_updater::mark_boot_healthy(&update_cfg, &exe);
+            }
+
             let board_ref = cli
                 .board
                 .clone()
@@ -1204,7 +1246,8 @@ async fn async_main() -> Result<()> {
                 .unwrap_or_else(|| "default".into());
             let bind_port = port.resolve_bind_port();
             let bind_addr = format!("127.0.0.1:{bind_port}");
-            let srv = serve_node(engine.clone(), &bind_addr, &board_ref, None).await?;
+            let srv =
+                serve_node(engine.clone(), &bind_addr, &board_ref, auth_token.clone()).await?;
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&srv.meta)?);
@@ -1212,14 +1255,249 @@ async fn async_main() -> Result<()> {
                 print_start_banner(&srv.meta, None);
             }
 
+            let bound_port = url::Url::parse(&srv.meta.http_url)
+                .ok()
+                .and_then(|u| u.port())
+                .unwrap_or(bind_port);
+            let live_token = srv.meta.auth_token.clone();
+
+            // Quiet background auto-updater: downloads, Ed25519-verifies, and stages new releases
+            // while running; signals graceful drain & seamless re-exec on the exact same port & token.
+            let (restart_tx, mut restart_rx) = tokio::sync::oneshot::channel::<String>();
+            let updater_task = if !*no_network && !atlify_updater::auto_update_disabled() {
+                let u_cfg = update_cfg.clone();
+                Some(tokio::spawn(async move {
+                    // Initial delay avoids slowing short test/CLI invocations
+                    tokio::time::sleep(Duration::from_secs(90)).await;
+                    let mut interval = tokio::time::interval(Duration::from_secs(4 * 3600));
+                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                    loop {
+                        interval.tick().await;
+                        let Ok(exe) = std::env::current_exe() else {
+                            break;
+                        };
+                        match atlify_updater::check_and_stage_background(&u_cfg, &exe).await {
+                            Ok(Some(staged)) => {
+                                match atlify_updater::apply_ready_staged_update(&u_cfg, &staged) {
+                                    Ok(_) => {
+                                        let _ = restart_tx.send(staged.version);
+                                        break;
+                                    }
+                                    Err(err) => {
+                                        tracing::warn!(
+                                            "atlify auto-update apply skipped ({}): {err:#}",
+                                            staged.version
+                                        );
+                                    }
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(err) => {
+                                tracing::debug!("atlify auto-update check skipped: {err:#}");
+                            }
+                        }
+                    }
+                }))
+            } else {
+                None
+            };
+
             let mut sd = engine.shutdown_tx.subscribe();
+            let mut restart_for_version: Option<String> = None;
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {
                     engine.shutdown().await;
                 }
                 _ = sd.recv() => {}
+                Ok(ver) = &mut restart_rx => {
+                    tracing::info!("atlify auto-update v{ver} applied; draining for seamless restart");
+                    restart_for_version = Some(ver);
+                    engine.shutdown().await;
+                }
+            }
+            if let Some(t) = updater_task {
+                t.abort();
             }
             let _ = srv.handle.await;
+
+            // Seamless self-reexec on the exact same port & bearer token so connected UIs and
+            // `atlify wait --stateful` agents reconnect automatically without losing any events.
+            if let Some(ver) = restart_for_version
+                && let Ok(exe) = std::env::current_exe()
+            {
+                let mut cmd = StdCommand::new(exe);
+                cmd.arg("--storage").arg(&cli.storage);
+                cmd.arg("--board").arg(&board_ref);
+                cmd.arg("start")
+                    .arg("--port")
+                    .arg(bound_port.to_string())
+                    .arg("--task-mode")
+                    .arg(task_mode);
+                if let Some(h) = handle {
+                    cmd.arg("--handle").arg(h);
+                }
+                if let Some(r) = relay {
+                    cmd.arg("--relay").arg(r);
+                }
+                if let Some(d) = discovery {
+                    cmd.arg("--discovery").arg(d);
+                }
+                for qp in quorum_peers {
+                    cmd.arg("--quorum-peer").arg(qp);
+                }
+                if *replica {
+                    cmd.arg("--replica");
+                }
+                if *blind {
+                    cmd.arg("--blind");
+                }
+                cmd.env("ATLIFY_NODE_TOKEN", &live_token);
+                tracing::info!("re-launching updated Atlify node v{ver} on port {bound_port}");
+                #[cfg(unix)]
+                {
+                    use std::os::unix::process::CommandExt;
+                    let err = cmd.exec();
+                    tracing::error!("seamless exec failed: {err}");
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = cmd.spawn();
+                }
+            }
+            return Ok(());
+        }
+
+        Command::Update {
+            check,
+            stage_only,
+            channel,
+            manifest_url,
+            sub,
+        } => {
+            if let Some(UpdateCmd::Sign { manifest, out }) = sub {
+                let key_hex = std::env::var("ATLIFY_RELEASE_SIGNING_KEY").context(
+                    "ATLIFY_RELEASE_SIGNING_KEY env var must contain the 64-hex Ed25519 seed",
+                )?;
+                let raw = std::fs::read(manifest)
+                    .with_context(|| format!("read {}", manifest.display()))?;
+                let sig = atlify_updater::sign_manifest_bytes(&raw, &key_hex)?;
+                let sig_path = out
+                    .clone()
+                    .unwrap_or_else(|| PathBuf::from(format!("{}.sig", manifest.display())));
+                std::fs::write(&sig_path, format!("{sig}\n"))
+                    .with_context(|| format!("write {}", sig_path.display()))?;
+                let val = json!({
+                    "signed": true,
+                    "manifest": manifest.display().to_string(),
+                    "signature_file": sig_path.display().to_string(),
+                    "signature": sig,
+                });
+                emit(cli.json, &val, || {
+                    println!("Signed {} -> {}", manifest.display(), sig_path.display());
+                });
+                return Ok(());
+            }
+
+            let node_seed = std::fs::read_to_string(cli.storage.join("identity/identity.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                .and_then(|v| v["public_key_hex"].as_str().map(str::to_string))
+                .unwrap_or_else(|| "local".into());
+            let mut u_cfg = atlify_updater::UpdateConfig::from_env(&cli.storage, node_seed);
+            if let Some(ch) = channel {
+                u_cfg.channel = ch.clone();
+            }
+            if let Some(url) = manifest_url {
+                u_cfg.manifest_url = url.clone();
+            }
+
+            let exe = std::env::current_exe().context("resolve current atlify executable")?;
+            let layout = atlify_updater::InstallLayout::detect(&exe)?;
+
+            if matches!(sub, Some(UpdateCmd::Status)) {
+                let state = atlify_updater::UpdaterState::load(&u_cfg.state_path());
+                let staged = atlify_updater::load_ready_staged_update(&u_cfg);
+                let val = json!({
+                    "current_version": u_cfg.current_version,
+                    "channel": u_cfg.channel,
+                    "auto_update_enabled": !atlify_updater::auto_update_disabled(),
+                    "layout": layout,
+                    "staged": staged,
+                    "state": state,
+                });
+                emit(cli.json, &val, || {
+                    println!(
+                        "Atlify v{} (channel: {})",
+                        u_cfg.current_version, u_cfg.channel
+                    );
+                    println!(
+                        "  Auto-update: {}",
+                        if atlify_updater::auto_update_disabled() {
+                            "disabled (ATLIFY_NO_AUTO_UPDATE=1)"
+                        } else {
+                            "enabled"
+                        }
+                    );
+                    println!("  Layout:      {:?}", layout);
+                    if let Some(s) = &staged {
+                        println!("  Staged:      v{} (ready to apply)", s.version);
+                    } else {
+                        println!("  Staged:      none");
+                    }
+                    if let Some(t) = &state.last_checked_at {
+                        println!("  Last check:  {t}");
+                    }
+                });
+                return Ok(());
+            }
+
+            let check_res = atlify_updater::check_for_update(&u_cfg).await?;
+            if *check || !check_res.update_available {
+                emit(cli.json, &serde_json::to_value(&check_res)?, || {
+                    if check_res.update_available {
+                        println!(
+                            "Update available: v{} -> v{} ({})",
+                            check_res.current_version, check_res.latest_version, check_res.channel
+                        );
+                    } else {
+                        println!(
+                            "Atlify v{} is up to date ({})",
+                            check_res.current_version,
+                            check_res
+                                .skipped_reason
+                                .as_deref()
+                                .unwrap_or("no newer release")
+                        );
+                    }
+                });
+                return Ok(());
+            }
+
+            let staged = atlify_updater::stage_update(&u_cfg, &check_res.manifest, &exe).await?;
+            if *stage_only {
+                let val = json!({ "staged": staged });
+                emit(cli.json, &val, || {
+                    println!(
+                        "Staged & verified Atlify v{} (SHA-256 {})",
+                        staged.version, staged.sha256
+                    );
+                });
+                return Ok(());
+            }
+
+            let outcome = atlify_updater::apply_ready_staged_update(&u_cfg, &staged)?;
+            let val = json!({
+                "updated": true,
+                "from": check_res.current_version,
+                "to": outcome.version,
+                "outcome": outcome,
+            });
+            emit(cli.json, &val, || {
+                println!(
+                    "Updated Atlify v{} -> v{} (Ed25519 + SHA-256 verified)",
+                    check_res.current_version, outcome.version
+                );
+            });
             return Ok(());
         }
 

@@ -40,6 +40,12 @@ irm https://raw.githubusercontent.com/kongeskog/atlify/main/install.ps1 | iex
 
 You can also download archives and `atlify-<version>-macos-arm64.dmg` manually from [GitHub Releases](https://github.com/kongeskog/atlify/releases). When launched from macOS Finder/Dock, `Atlify.app` stores data in `~/Library/Application Support/Atlify`.
 
+#### Seamless Automatic Updates
+- All releases publish an Ed25519-signed `manifest.json` + `manifest.json.sig` verified against a pinned release public key before staging or swapping any binary.
+- **Desktop UI (`atlify-ui` / `Atlify.app`)**: Quietly stages verified updates in the background, shows a non-intrusive `↑ vX.Y.Z · Restart` pill in the TitleBar, and automatically applies staged updates on quit if you don't click restart.
+- **Background nodes (`atlify start`) & AI agents (`atlify wait --stateful`)**: Nodes stage & swap binaries in the background and re-exec on the exact same port and bearer token while `atlify wait` auto-reconnects without dropping events.
+- **Manual / opt-out**: Run `atlify update` (`--check`, `--stage-only`, `status`) at any time, or set `ATLIFY_NO_AUTO_UPDATE=1` to disable background update checks.
+
 ### Build from Source
 
 #### Prerequisites

@@ -17,6 +17,7 @@ atlify-protocol = { path = "../atlify-protocol" }
 atlify-storage = { path = "../atlify-storage" }
 atlify-network = { path = "../atlify-network" }
 atlify-sync = { path = "../atlify-sync" }
+atlify-updater = { path = "../atlify-updater" }
 
 tokio = { workspace = true }
 anyhow = { workspace = true }
@@ -31,4 +32,6 @@ url = { workspace = true }
 futures-util = { workspace = true }
 
 [dev-dependencies]
+ed25519-dalek = { workspace = true }
+hex = { workspace = true }
 tempfile = { workspace = true }

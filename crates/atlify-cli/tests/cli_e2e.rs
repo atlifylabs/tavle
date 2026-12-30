@@ -733,3 +733,55 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     assert_eq!(qa_ev["msg_id"], task_human_reply_id);
     assert_eq!(qa_ev["reply_target"], qa_task_id);
 }
+
+#[test]
+fn cli_update_sign_and_status_roundtrip() {
+    let dir = tempdir().unwrap();
+    let node = dir.path().join("updater");
+    let manifest_path = dir.path().join("manifest.json");
+    let sig_path = dir.path().join("manifest.json.sig");
+
+    let manifest_json = r#"{"version":"9.9.9","tag":"v9.9.9","channel":"stable","rollout_percent":100,"min_protocol_version":1,"published_at":"2026-12-29T00:00:00Z","assets":{}}"#;
+    std::fs::write(&manifest_path, manifest_json).unwrap();
+
+    let seed = [11u8; 32];
+    let seed_hex = hex::encode(seed);
+    let pk_hex = hex::encode(
+        ed25519_dalek::SigningKey::from_bytes(&seed)
+            .verifying_key()
+            .to_bytes(),
+    );
+
+    let bin = env!("CARGO_BIN_EXE_atlify");
+    let sign_out = Command::new(bin)
+        .env("ATLIFY_RELEASE_SIGNING_KEY", &seed_hex)
+        .args([
+            "--json",
+            "update",
+            "sign",
+            "--manifest",
+            manifest_path.to_str().unwrap(),
+            "--out",
+            sig_path.to_str().unwrap(),
+        ])
+        .output()
+        .expect("execute atlify update sign");
+    assert!(
+        sign_out.status.success(),
+        "sign failed: {}",
+        String::from_utf8_lossy(&sign_out.stderr)
+    );
+    let sig_hex = std::fs::read_to_string(&sig_path).unwrap();
+    atlify_updater::verify_manifest_signature(manifest_json.as_bytes(), &sig_hex, &pk_hex)
+        .expect("signature from CLI must verify cleanly");
+
+    let status = run_atlify(&[
+        "--storage",
+        node.to_str().unwrap(),
+        "--json",
+        "update",
+        "status",
+    ]);
+    assert_eq!(status["current_version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(status["channel"], "stable");
+}
