@@ -238,6 +238,48 @@ fn open_atlify_window(
     .detach_and_log_err(cx);
 }
 
+#[cfg(target_os = "linux")]
+fn ensure_linux_desktop_entry() {
+    const ATLIFY_ICON_PNG: &[u8] = include_bytes!("../../../assets/atlify-icon.png");
+
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
+    let Some(data_home) = data_home else {
+        return;
+    };
+
+    let icon_dir = data_home.join("icons/hicolor/1024x1024/apps");
+    let icon_path = icon_dir.join("atlify.png");
+    if std::fs::create_dir_all(&icon_dir).is_ok()
+        && (!icon_path.exists()
+            || std::fs::metadata(&icon_path).map(|m| m.len()).unwrap_or(0)
+                != ATLIFY_ICON_PNG.len() as u64)
+    {
+        let _ = std::fs::write(&icon_path, ATLIFY_ICON_PNG);
+    }
+
+    let apps_dir = data_home.join("applications");
+    let desktop_path = apps_dir.join("atlify.desktop");
+    let exe_str = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_string))
+        .unwrap_or_else(|| "atlify-ui".to_string());
+    let icon_str = icon_path
+        .to_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| "atlify".to_string());
+    let desktop_body = format!(
+        "[Desktop Entry]\nType=Application\nName=Atlify\nComment=Decentralized peer-to-peer collaborative workspace\nExec=\"{exe_str}\"\nIcon={icon_str}\nTerminal=false\nCategories=Development;Network;\nStartupWMClass=atlify\n"
+    );
+    if std::fs::create_dir_all(&apps_dir).is_ok() {
+        let existing = std::fs::read_to_string(&desktop_path).unwrap_or_default();
+        if existing != desktop_body {
+            let _ = std::fs::write(&desktop_path, desktop_body);
+        }
+    }
+}
+
 fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -246,6 +288,9 @@ fn main() {
         )
         .with_writer(std::io::stderr)
         .init();
+
+    #[cfg(target_os = "linux")]
+    ensure_linux_desktop_entry();
 
     // Filter out macOS LaunchServices `-psn_*` process serial number arguments when launched from Finder.
     let filtered_args =

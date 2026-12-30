@@ -75,6 +75,22 @@ try {
         Write-Host "==> Added $BinDir to your user PATH"
     }
 
+    # Create or refresh Start Menu shortcut with explicit icon binding and flush Explorer's icon cache
+    try {
+        $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+        if (Test-Path $StartMenuDir) {
+            $WshShell = New-Object -ComObject WScript.Shell
+            $Shortcut = $WshShell.CreateShortcut((Join-Path $StartMenuDir "Atlify.lnk"))
+            $Shortcut.TargetPath = Join-Path $BinDir "atlify-ui.exe"
+            $Shortcut.IconLocation = "$(Join-Path $BinDir 'atlify-ui.exe'),0"
+            $Shortcut.Description = "Atlify decentralized collaborative workspace"
+            $Shortcut.Save()
+        }
+        Start-Process -FilePath "ie4uinit.exe" -ArgumentList "-show" -WindowStyle Hidden -ErrorAction SilentlyContinue
+    } catch {
+        # Best-effort shortcut / icon cache refresh
+    }
+
     Write-Host ""
     Write-Host "==> Atlify $Tag installed successfully into $BinDir!"
     Write-Host "  Launch desktop app: atlify ui   (or: atlify-ui.exe)"

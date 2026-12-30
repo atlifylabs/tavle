@@ -49,11 +49,25 @@ mod resource_tests {
             let byte_len = u32::from_le_bytes([entry[8], entry[9], entry[10], entry[11]]) as usize;
             let offset = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]) as usize;
             let frame = &ico[offset..offset + byte_len];
-            assert_eq!(
-                &frame[0..8],
-                b"\x89PNG\r\n\x1a\n",
-                "ICO frame {width}x{height} must be valid PNG"
-            );
+            if width == 256 {
+                assert_eq!(
+                    &frame[0..8],
+                    b"\x89PNG\r\n\x1a\n",
+                    "256x256 ICO frame must be valid PNG"
+                );
+            } else {
+                let hdr_size = u32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
+                let bmp_w = i32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]);
+                let bmp_h = i32::from_le_bytes([frame[8], frame[9], frame[10], frame[11]]);
+                let bpp = u16::from_le_bytes([frame[14], frame[15]]);
+                assert_eq!(
+                    hdr_size, 40,
+                    "ICO frame {width}x{height} must use 40-byte DIB header"
+                );
+                assert_eq!(bmp_w, width as i32);
+                assert_eq!(bmp_h, (height * 2) as i32);
+                assert_eq!(bpp, 32);
+            }
             sizes.push(width);
         }
 
