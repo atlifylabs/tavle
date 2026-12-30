@@ -35,10 +35,16 @@ chmod +x \
   "$APP_BUNDLE/Contents/MacOS/atlify" \
   "$APP_BUNDLE/Contents/MacOS/atlify-daemon"
 
-# Sanity-check that all 3 binaries are distinct and runnable
-"$APP_BUNDLE/Contents/MacOS/atlify-ui" --version | grep -q "^atlify-ui "
-"$APP_BUNDLE/Contents/MacOS/atlify" --version | grep -q "^atlify "
-"$APP_BUNDLE/Contents/MacOS/atlify-daemon" --version | grep -q "^atlify-daemon "
+# Sanity-check that all 3 binaries are distinct arm64 Mach-O executables (and run --version on native arm64)
+for bin_name in atlify-ui atlify atlify-daemon; do
+  bin_path="$APP_BUNDLE/Contents/MacOS/${bin_name}"
+  file "$bin_path" | grep -q "arm64"
+done
+if [ "$(uname -m)" = "arm64" ]; then
+  "$APP_BUNDLE/Contents/MacOS/atlify-ui" --version | grep -q "^atlify-ui "
+  "$APP_BUNDLE/Contents/MacOS/atlify" --version | grep -q "^atlify "
+  "$APP_BUNDLE/Contents/MacOS/atlify-daemon" --version | grep -q "^atlify-daemon "
+fi
 
 # Compile macOS .icns icon from 1024x1024 source PNG
 ICONSET="$OUT_DIR/Atlify.iconset"

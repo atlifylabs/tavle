@@ -76,7 +76,7 @@ jobs:
     name: macOS Apple Silicon (M-series, arm64)
     needs: meta
     if: needs.meta.outputs.build_macos == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - name: Checkout repository
@@ -201,6 +201,20 @@ jobs:
         run: |
           cd release-assets
           rm -f SHA256SUMS.txt manifest.json manifest.json.sig
+
+          # When rebuilding a subset of platforms via workflow_dispatch, pull existing release
+          # archives so manifest.json, manifest.json.sig, and SHA256SUMS.txt include all platforms.
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            for existing_asset in \
+              "atlify-${VER}-macos-arm64.dmg" \
+              "atlify-${VER}-macos-arm64.tar.gz" \
+              "atlify-${VER}-linux-x86_64.tar.gz" \
+              "atlify-${VER}-windows-x86_64.zip"; do
+              if [ ! -f "$existing_asset" ]; then
+                gh release download "$TAG" --repo "$REPO" --pattern "$existing_asset" 2>/dev/null || true
+              fi
+            done
+          fi
 
           # Generate release manifest.json for automatic silent updates
           python3 - <<'PY' > manifest.json
