@@ -24,7 +24,7 @@ All cryptography relies exclusively on audited, established Rust implementations
 ## 2. Trust Boundaries & Adversarial Assumptions
 
 ### 2.1 Zero-Trust Peer Replication
-- **Never trust a peer simply because it is connected.** Every incoming `WireEnvelope` (whether received via `iroh-gossip`, `/atlify-board/sync/1`, or offline `atlify-board import`) is independently decrypted, content-hash verified (`BLAKE3`), Ed25519 signature verified, delegation verified, and authorized against the board's causal membership and channel grant state before it can affect any materialized table.
+- **Never trust a peer simply because it is connected.** Every incoming `WireEnvelope` (whether received via `iroh-gossip`, `/atlify/tavle/sync/1`, or offline `atlify-board import`) is independently decrypted, content-hash verified (`BLAKE3`), Ed25519 signature verified, delegation verified, and authorized against the board's causal membership and channel grant state before it can affect any materialized table.
 - Tampered ciphertexts fail Poly1305 authentication immediately; tampered plaintext signatures fail Ed25519 verification immediately.
 
 ### 2.2 Transport vs. At-Rest Confidentiality (Untrusted Relays & Blind Replicas)
@@ -34,9 +34,9 @@ All cryptography relies exclusively on audited, established Rust implementations
 ### 2.3 Local IPC & Desktop Inspector Defenses
 - **Local Node HTTP/SSE & Daemon IPC**:
   - `atlify-board start` binds exclusively to `127.0.0.1` (never `0.0.0.0`) and requires a per-run CSPRNG bearer token (`x-atlify-board-token` or `Authorization: Bearer`) on every API and SSE request.
-  - On Unix, standalone `atlify-board-daemon` binds a mode `0600` Unix Domain Socket (`<storage>/daemon.sock`) AND requires a per-run random `x-atlify-board-token` on every request (including the localhost TCP fallback).
+  - On Unix, standalone `tavle-daemon` binds a mode `0600` Unix Domain Socket (`<storage>/daemon.sock`) AND requires a per-run random `x-atlify-board-token` on every request (including the localhost TCP fallback).
   - Identity files (`identity.json`) and local node discovery files (`<storage>/node.json`) are created with `0600` file permissions inside `0700` directories.
-- **Native GPUI Desktop Inspector (`atlify-board-ui`)**:
+- **Native GPUI Desktop Inspector (`tavle-ui`)**:
   - Runs as a native GPU-accelerated Rust application (Zed GPUI + Longbridge GPUI Kit) rather than a browser web app, eliminating browser CSRF/XSS/DNS-rebinding surfaces.
   - Connects either directly in-process to `BoardEngine` or over authenticated `127.0.0.1` HTTP/SSE using the local `<storage>/node.json` bearer token.
 

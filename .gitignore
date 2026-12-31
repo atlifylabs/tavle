@@ -5,7 +5,7 @@ dist/
 # Generated mobile FFI packages & Xcode projects
 apps/ios/Packages/
 apps/ios/atlify-board.xcodeproj/
-apps/android/atlify-board-mobile-ffi/
+apps/android/tavle-mobile-ffi/
 
 # Local atlify-board node storage & test workspaces
 .atlify-board/

@@ -127,7 +127,7 @@ jobs:
           cargo build --release --bins
           $stage = "dist\atlify-board-$($env:VER)-windows-x86_64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item target\release\atlify-board.exe, target\release\atlify-board-ui.exe, target\release\atlify-board-daemon.exe, README.md, LICENSE "$stage\"
+          Copy-Item target\release\atlify-board.exe, target\release\tavle-ui.exe, target\release\tavle-daemon.exe, README.md, LICENSE "$stage\"
           Compress-Archive -Path $stage -DestinationPath "dist\atlify-board-$($env:VER)-windows-x86_64.zip" -Force
 
       - name: Upload Windows release artifact
@@ -169,7 +169,7 @@ jobs:
           cargo build --release --bins
           STAGE="dist/atlify-board-${VER}-linux-x86_64"
           mkdir -p "$STAGE"
-          cp target/release/atlify-board target/release/atlify-board-ui target/release/atlify-board-daemon README.md LICENSE "$STAGE/"
+          cp target/release/atlify-board target/release/tavle-ui target/release/tavle-daemon README.md LICENSE "$STAGE/"
           tar -C dist -czf "dist/atlify-board-${VER}-linux-x86_64.tar.gz" "atlify-board-${VER}-linux-x86_64"
 
       - name: Upload Linux release artifact

@@ -1,0 +1,25 @@
+[package]
+name = "tavle-mobile-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "BoltFFI mobile bindings (iOS Swift / Android Kotlin) for the atlify-board P2P collaborative board engine"
+
+[lib]
+name = "tavle_mobile_ffi"
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+tavle-core = { path = "../tavle-core" }
+tavle-identity = { path = "../tavle-identity" }
+tavle-storage = { path = "../tavle-storage" }
+
+boltffi = "0.33.2"
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

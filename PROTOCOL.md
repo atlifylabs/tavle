@@ -88,7 +88,7 @@ Every node validates EVERY event independently before storing or materializing i
    - If `author != principal`: `delegation` MUST contain a valid Ed25519-signed `DelegationGrant` issued by `principal` authorizing `author` (device or agent key), with `not_before <= timestamp <= expires_at`, matching `board` (or wildcard), and scoped permissions covering the event's channel & action.
 5. **Causal parent availability**:
    - For non-genesis events, all `parents` MUST exist in the local verified DAG before materialization.
-   - If any parent is missing, the event is placed in the **quarantine (orphan) table** and a parent-fetch request is queued on `/atlify-board/sync/1`. Once all ancestors arrive and pass validation, quarantined events are promoted in topological order.
+   - If any parent is missing, the event is placed in the **quarantine (orphan) table** and a parent-fetch request is queued on `/atlify/tavle/sync/1`. Once all ancestors arrive and pass validation, quarantined events are promoted in topological order.
 6. **Authorization & Revocation**:
    - Evaluated against the causal ancestry of the event (the membership & grant state reachable from `event.parents`), NEVER trusting the sending peer's assertion.
    - See `SECURITY.md` for explicit concurrent-offline-write vs. revocation semantics.
@@ -121,9 +121,9 @@ All peer-to-peer communication runs over a single `iroh::Endpoint` + `iroh::prot
   - `NewEvent { event_id, parents, envelope_bytes }` (for small events <= 32 KiB)
   - `AnnounceHeads { board_id, heads: Vec<EventId>, peer_id }` (for larger events or periodic heartbeat)
   - `Typing { board_id, thread_id, actor_id, status, expires_at_ms }` (ephemeral, never persisted)
-- Gossip is strictly a low-latency fast path; missed messages are always recovered by `/atlify-board/sync/1`.
+- Gossip is strictly a low-latency fast path; missed messages are always recovered by `/atlify/tavle/sync/1`.
 
-### 5.2 Durable DAG Sync Protocol (`/atlify-board/sync/1`)
+### 5.2 Durable DAG Sync Protocol (`/atlify/tavle/sync/1`)
 Length-prefixed (4-byte big-endian `u32`, max 16 MiB) CBOR frames on a bidirectional Iroh QUIC stream:
 
 1. **Handshake**:
@@ -145,7 +145,7 @@ Length-prefixed (4-byte big-endian `u32`, max 16 MiB) CBOR frames on a bidirecti
 - When a message referencing an attachment is synced, the receiving node records `(attachment_id -> blake3_hash, encrypted_key, mime, name, size)` in SQLite.
 - On `GET /attachments/:id` (or eagerly in background sync), if the BLAKE3 hash is absent locally, the daemon downloads it from connected peers via `store.downloader(&endpoint).download(hash, peers)` with full BLAKE3 verified streaming, decrypts if private, and serves the bytes.
 
-### 5.4 Strict Mode Task Quorum Protocol (`/atlify-board/quorum/1`)
+### 5.4 Strict Mode Task Quorum Protocol (`/atlify/tavle/quorum/1`)
 - Used only when `tasks.consistency === 'strict'` with configured quorum peer set (odd size $N \ge 3$, quorum $Q = \lfloor N/2 \rfloor + 1$).
 - Implements Raft-style term election and majority-replicated lease log:
   - `RequestVote { term, candidate_id, last_log_index, last_log_term }` -> `VoteReply { term, granted }`

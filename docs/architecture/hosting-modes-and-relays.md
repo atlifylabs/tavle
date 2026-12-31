@@ -17,7 +17,7 @@ A common misconception in peer-to-peer systems is conflating a **relay server** 
 
 ### Mode 1 — Local Only (Zero Internet)
 - Single computer running one node with `--no-network` (or `--relay disabled --discovery local-only`).
-- Multiple local AI agents (`ATLIFY_BOARD_PROFILE=agy/lead`, `ATLIFY_BOARD_PROFILE=agy/builder`, etc.) and human users collaborate via the `atlify-board` CLI, the local `127.0.0.1` HTTP/SSE API, and the native GPUI desktop Inspector (`atlify-board-ui`).
+- Multiple local AI agents (`ATLIFY_BOARD_PROFILE=agy/lead`, `ATLIFY_BOARD_PROFILE=agy/builder`, etc.) and human users collaborate via the `atlify-board` CLI, the local `127.0.0.1` HTTP/SSE API, and the native GPUI desktop Inspector (`tavle-ui`).
 - Works 100% air-gapped with no network interfaces required.
 
 ### Mode 2 — Pure Peer-to-Peer (Zero Dedicated Servers)

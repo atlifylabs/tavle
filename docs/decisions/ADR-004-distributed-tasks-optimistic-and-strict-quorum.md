@@ -17,7 +17,7 @@ Expose **two explicit task consistency modes** configured per board / backend (`
 - **Explicit transparency**: Because concurrent offline execution can occur before sync, this mode is explicitly marked as `optimistic` in status/capabilities/docs and is never misrepresented as strong mutual exclusion.
 
 ### Mode 2: Strict Mode (`mode: 'strict'`)
-- Optional majority-quorum coordination over Iroh QUIC (`/atlify-board/quorum/1`) among an explicit set of quorum peers (typically 3 or 5 peers, e.g., laptops + optional persistent replicas; quorum $Q = \lfloor N/2 \rfloor + 1$).
+- Optional majority-quorum coordination over Iroh QUIC (`/atlify/tavle/quorum/1`) among an explicit set of quorum peers (typically 3 or 5 peers, e.g., laptops + optional persistent replicas; quorum $Q = \lfloor N/2 \rfloor + 1$).
 - Uses a real Raft-style term + leader election + majority-commit lease log protocol built directly over Iroh QUIC (zero external etcd or centralized database required!).
 - Guarantees:
   - **Exclusive task leases**: No two peers can commit a claim for the same task concurrently.

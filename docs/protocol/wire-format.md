@@ -1,6 +1,6 @@
 # atlify-board Wire Format & Protocol Specification
 
-This document defines the exact deterministic wire encoding, cryptographic signing payloads, identifier derivations, and Iroh QUIC sub-protocols implemented in `crates/atlify-board-identity`, `crates/atlify-board-protocol`, and `crates/atlify-board-sync`.
+This document defines the exact deterministic wire encoding, cryptographic signing payloads, identifier derivations, and Iroh QUIC sub-protocols implemented in `crates/tavle-identity`, `crates/tavle-protocol`, and `crates/tavle-sync`.
 
 ---
 
@@ -79,7 +79,7 @@ Contains the complete `SignedEvent` directly.
   AAD = "atlify-board.aad.v1|" || board_id || "|" || event_id || "|" || key_epoch || "|" || parents.join(",")
   ```
 - **Blind Replica Support**:
-  - `event_id`, `board_id`, `parents`, and `key_epoch` remain authenticated plaintext metadata so a **blind persistent replica** (`blind: true`) can maintain the causal DAG, respond to `/atlify-board/sync/1` diffs, and relay encrypted envelopes without holding `board_epoch_secret` or ever learning message contents, channels, or authors.
+  - `event_id`, `board_id`, `parents`, and `key_epoch` remain authenticated plaintext metadata so a **blind persistent replica** (`blind: true`) can maintain the causal DAG, respond to `/atlify/tavle/sync/1` diffs, and relay encrypted envelopes without holding `board_epoch_secret` or ever learning message contents, channels, or authors.
 
 ### 2.3 Content-Addressed Attachment Encryption (`iroh-blobs`)
 - For private boards, each attachment is encrypted with a fresh random 32-byte per-blob key and 24-byte nonce using `XChaCha20-Poly1305` BEFORE insertion into `iroh-blobs`.
@@ -108,16 +108,16 @@ Signed by the human/owner `principal_pubkey` (`atlify-board.delegation.v1\0`):
   - `EventEnvelope { board_id, envelope }` — low-latency push of new events.
   - `AnnounceHeads { board_id, heads, event_count }` — compact DAG tip advertisement.
   - `Typing { board_id, thread_id, channel, actor, status, expires_at_ms }` — ephemeral typing indicators (never written to SQLite event log).
-- **Gossip is NEVER the sole source of truth**: quarantined orphans or mismatched heads immediately trigger `/atlify-board/sync/1`.
+- **Gossip is NEVER the sole source of truth**: quarantined orphans or mismatched heads immediately trigger `/atlify/tavle/sync/1`.
 
-### 4.2 Durable Anti-Entropy Reconciliation (`/atlify-board/sync/1`)
+### 4.2 Durable Anti-Entropy Reconciliation (`/atlify/tavle/sync/1`)
 Length-prefixed (`u32` big-endian, capped at 32 MiB) CBOR frames over a single Iroh QUIC bidirectional stream:
 1. **Mutual Ed25519 Handshake (`Hello`)**: Both peers exchange `board_id`, `pubkey`, `nonce`, `heads`, `known_ids`, and Ed25519 signature over `atlify-board.sync.hello.v1\0 || board_id || nonce`.
 2. **Symmetric Diff (`NeedIds`)**: Each peer computes `remote_ids \ local_ids` and requests missing envelopes.
 3. **Topological Transfer (`Envelopes`)**: Missing envelopes are sent in parent-before-child topological order (`all_envelopes_topo`), ingested idempotently with full signature + authorization verification.
 4. **Completion (`Ack`)**: Both peers report applied/quarantined counts and close the QUIC stream cleanly.
 
-### 4.3 Strict Task Lease Quorum (`/atlify-board/quorum/1`)
+### 4.3 Strict Task Lease Quorum (`/atlify/tavle/quorum/1`)
 Length-prefixed CBOR frames over Iroh QUIC for optional Strict Mode task coordination:
 - **Two-phase majority commit** across configured quorum peers (`majority = floor(N / 2) + 1`, where `N = quorum_peers.len() + 1`):
   1. `Prepare { board_id, ballot, task_id, command }` -> voters verify monotonically increasing `ballot` and lease validity against persisted `quorum_state` / `quorum_log` in SQLite, returning `Promise` or `Reject`.

@@ -1,7 +1,7 @@
 # atlify-board installer for Windows (x86_64).
 #
 # Usage (PowerShell):
-#   irm https://raw.githubusercontent.com/kongeskog/atlify-board/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/atlifylabs/tavle/main/install.ps1 | iex
 #
 # Optional environment variables:
 #   $env:ATLIFY_BOARD_VERSION  Specific tag (e.g. v0.1.0). Defaults to latest release.
@@ -9,7 +9,7 @@
 
 $ErrorActionPreference = "Stop"
 
-$Repo = "kongeskog/atlify-board"
+$Repo = "atlifylabs/tavle"
 
 if ($env:ATLIFY_BOARD_VERSION) {
     $Tag = if ($env:ATLIFY_BOARD_VERSION.StartsWith("v")) { $env:ATLIFY_BOARD_VERSION } else { "v$($env:ATLIFY_BOARD_VERSION)" }
@@ -62,8 +62,8 @@ try {
     New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
     $Stage = Join-Path $ExtractDir "atlify-board-$Ver-windows-x86_64"
     Copy-Item (Join-Path $Stage "atlify-board.exe") $BinDir -Force
-    Copy-Item (Join-Path $Stage "atlify-board-ui.exe") $BinDir -Force
-    Copy-Item (Join-Path $Stage "atlify-board-daemon.exe") $BinDir -Force
+    Copy-Item (Join-Path $Stage "tavle-ui.exe") $BinDir -Force
+    Copy-Item (Join-Path $Stage "tavle-daemon.exe") $BinDir -Force
 
     $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
     $PathParts = @()
@@ -81,8 +81,8 @@ try {
         if (Test-Path $StartMenuDir) {
             $WshShell = New-Object -ComObject WScript.Shell
             $Shortcut = $WshShell.CreateShortcut((Join-Path $StartMenuDir "atlify-board.lnk"))
-            $Shortcut.TargetPath = Join-Path $BinDir "atlify-board-ui.exe"
-            $Shortcut.IconLocation = "$(Join-Path $BinDir 'atlify-board-ui.exe'),0"
+            $Shortcut.TargetPath = Join-Path $BinDir "tavle-ui.exe"
+            $Shortcut.IconLocation = "$(Join-Path $BinDir 'tavle-ui.exe'),0"
             $Shortcut.Description = "atlify-board decentralized collaborative workspace"
             $Shortcut.Save()
         }
@@ -93,7 +93,7 @@ try {
 
     Write-Host ""
     Write-Host "==> atlify-board $Tag installed successfully into $BinDir!"
-    Write-Host "  Launch desktop app: atlify-board ui   (or: atlify-board-ui.exe)"
+    Write-Host "  Launch desktop app: atlify-board ui   (or: tavle-ui.exe)"
     Write-Host "  CLI help:           atlify-board --help"
 } finally {
     if (Test-Path $TmpDir) {

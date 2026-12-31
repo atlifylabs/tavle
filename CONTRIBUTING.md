@@ -7,9 +7,9 @@ Thank you for your interest in contributing to atlify-board!
 - Rust toolchain (Edition 2024 / Rust 1.85+)
 - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
 - **Windows**: Visual Studio Build Tools with C++ / MSVC workload
-- **Linux** (for `atlify-board-ui`): `pkg-config`, `libwayland-dev`, `libxkbcommon-dev`, `libfontconfig1-dev`, and `libfreetype-dev`
+- **Linux** (for `tavle-ui`): `pkg-config`, `libwayland-dev`, `libxkbcommon-dev`, `libfontconfig1-dev`, and `libfreetype-dev`
 
-> If you are only working on headless crates (`atlify-board-identity`, `atlify-board-protocol`, `atlify-board-storage`, `atlify-board-network`, `atlify-board-sync`, `atlify-board-core`, `atlify-board-daemon`, `atlify-board-cli`), desktop system libraries are not required when targeting individual crates with `-p <crate>`.
+> If you are only working on headless crates (`tavle-identity`, `tavle-protocol`, `tavle-storage`, `tavle-network`, `tavle-sync`, `tavle-core`, `tavle-daemon`, `tavle-cli`), desktop system libraries are not required when targeting individual crates with `-p <crate>`.
 
 ## Development Checks
 

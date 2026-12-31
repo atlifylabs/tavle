@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
-FFI_DIR="$ROOT_DIR/crates/atlify-board-mobile-ffi"
+FFI_DIR="$ROOT_DIR/crates/tavle-mobile-ffi"
 IOS_DIR="$ROOT_DIR/apps/ios"
 
 if [ "$(uname -s)" != "Darwin" ]; then

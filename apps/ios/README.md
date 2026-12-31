@@ -1,12 +1,12 @@
 # atlify-board iOS (SwiftUI + BoltFFI)
 
-Native iOS companion app for atlify-board, powered by the shared pure-Rust P2P engine (`crates/atlify-board-mobile-ffi`) via **BoltFFI**.
+Native iOS companion app for atlify-board, powered by the shared pure-Rust P2P engine (`crates/tavle-mobile-ffi`) via **BoltFFI**.
 
 ## Architecture
 
-- **Rust Core (`crates/atlify-board-mobile-ffi`)**: Wraps `atlify-board-core` (`atlify-board-identity`, `atlify-board-protocol`, `atlify-board-storage` bundled SQLite, `atlify-board-network` Iroh 1.7 QUIC + relay, `atlify-board-sync`) behind a clean typed `async/await` BoltFFI surface (`AtlifyBoardMobileNode`).
+- **Rust Core (`crates/tavle-mobile-ffi`)**: Wraps `tavle-core` (`tavle-identity`, `tavle-protocol`, `tavle-storage` bundled SQLite, `tavle-network` Iroh 1.7 QUIC + relay, `tavle-sync`) behind a clean typed `async/await` BoltFFI surface (`AtlifyBoardMobileNode`).
 - **SwiftUI App (`apps/ios/Sources`)**: Native iOS 17+ SwiftUI views for onboarding (`ab1_...` invite ticket join), chat-only channels & threads, dedicated Tasks tab with status/channel filters and 1-tap completion, E2EE peer DMs, Inbox, and live reactive sync (`waitNextEvent`).
-- **Shared with Android**: The exact same `crates/atlify-board-mobile-ffi` crate generates Kotlin + `jniLibs` via `boltffi pack android`.
+- **Shared with Android**: The exact same `crates/tavle-mobile-ffi` crate generates Kotlin + `jniLibs` via `boltffi pack android`.
 
 ## Building on macOS
 

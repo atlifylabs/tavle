@@ -2,7 +2,7 @@
 # atlify-board installer for macOS (Apple Silicon / M-series) and Linux (x86_64).
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/kongeskog/atlify-board/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/atlifylabs/tavle/main/install.sh | bash
 #
 # Optional environment variables:
 #   ATLIFY_BOARD_VERSION   Specific tag to install (e.g. v0.1.0). Defaults to latest release.
@@ -12,7 +12,7 @@
 
 set -euo pipefail
 
-REPO="kongeskog/atlify-board"
+REPO="atlifylabs/tavle"
 TMP_DIR=""
 MOUNT_DIR=""
 
@@ -151,9 +151,9 @@ main() {
         tar -xzf "${TMP_DIR}/${asset}" -C "$TMP_DIR"
         local stage="${TMP_DIR}/atlify-board-${ver}-macos-arm64"
         install -m 755 "${stage}/atlify-board" "${bin_dir}/atlify-board"
-        install -m 755 "${stage}/atlify-board-ui" "${bin_dir}/atlify-board-ui"
-        install -m 755 "${stage}/atlify-board-daemon" "${bin_dir}/atlify-board-daemon"
-        xattr -dr com.apple.quarantine "${bin_dir}/atlify-board" "${bin_dir}/atlify-board-ui" "${bin_dir}/atlify-board-daemon" >/dev/null 2>&1 || true
+        install -m 755 "${stage}/tavle-ui" "${bin_dir}/tavle-ui"
+        install -m 755 "${stage}/tavle-daemon" "${bin_dir}/tavle-daemon"
+        xattr -dr com.apple.quarantine "${bin_dir}/atlify-board" "${bin_dir}/tavle-ui" "${bin_dir}/tavle-daemon" >/dev/null 2>&1 || true
         say "Installed CLI binaries into ${bin_dir}"
       else
         need_cmd hdiutil
@@ -181,8 +181,8 @@ main() {
         xattr -dr com.apple.quarantine "$dest_app" >/dev/null 2>&1 || true
 
         ln -sf "${dest_app}/Contents/MacOS/atlify-board" "${bin_dir}/atlify-board"
-        ln -sf "${dest_app}/Contents/MacOS/atlify-board-ui" "${bin_dir}/atlify-board-ui"
-        ln -sf "${dest_app}/Contents/MacOS/atlify-board-daemon" "${bin_dir}/atlify-board-daemon"
+        ln -sf "${dest_app}/Contents/MacOS/tavle-ui" "${bin_dir}/tavle-ui"
+        ln -sf "${dest_app}/Contents/MacOS/tavle-daemon" "${bin_dir}/tavle-daemon"
         say "Installed ${dest_app} and linked CLI commands in ${bin_dir}"
       fi
       ;;
@@ -200,9 +200,9 @@ main() {
       tar -xzf "${TMP_DIR}/${asset}" -C "$TMP_DIR"
       local stage="${TMP_DIR}/atlify-board-${ver}-linux-x86_64"
       install -m 755 "${stage}/atlify-board" "${bin_dir}/atlify-board"
-      install -m 755 "${stage}/atlify-board-ui" "${bin_dir}/atlify-board-ui"
-      install -m 755 "${stage}/atlify-board-daemon" "${bin_dir}/atlify-board-daemon"
-      say "Installed atlify-board, atlify-board-ui, and atlify-board-daemon into ${bin_dir}"
+      install -m 755 "${stage}/tavle-ui" "${bin_dir}/tavle-ui"
+      install -m 755 "${stage}/tavle-daemon" "${bin_dir}/tavle-daemon"
+      say "Installed atlify-board, tavle-ui, and tavle-daemon into ${bin_dir}"
       ;;
 
     *)

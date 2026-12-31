@@ -15,9 +15,9 @@ atlify-board needs durable, eventually consistent, cryptographically verifiable 
 ## Decision
 Do **not** force `iroh-docs` into the replication engine. Instead combine:
 1. **`iroh-gossip` (0.103)**: Low-latency epidemic broadcast of newly signed events and DAG head announcements (fast path only; never sole source of truth).
-2. **Custom `/atlify-board/sync/1` protocol over Iroh QUIC**: Dedicated bidirectional stream protocol registered on `iroh::protocol::Router` performing authenticated board handshakes, head exchange, missing-event / missing-parent recursive DAG pull, and periodic anti-entropy reconciliation.
+2. **Custom `/atlify/tavle/sync/1` protocol over Iroh QUIC**: Dedicated bidirectional stream protocol registered on `iroh::protocol::Router` performing authenticated board handshakes, head exchange, missing-event / missing-parent recursive DAG pull, and periodic anti-entropy reconciliation.
 3. **`iroh-blobs` (0.105)**: Content-addressed BLAKE3 verified streaming for replicated attachments (stored encrypted for private boards).
-4. **SQLite + FTS5 (`atlify-board-storage`)**: Durable local storage of raw immutable signed CBOR events, an orphan/quarantine table for out-of-order deliveries, and deterministically materialized query tables (rebuildable from scratch from the event DAG).
+4. **SQLite + FTS5 (`tavle-storage`)**: Durable local storage of raw immutable signed CBOR events, an orphan/quarantine table for out-of-order deliveries, and deterministically materialized query tables (rebuildable from scratch from the event DAG).
 
 ## Deterministic Convergence Algorithm
 Every node linearizes its causally closed DAG using **Kahn's topological sort** with a min-heap ordered by `(hlc_wall_ms, hlc_logical, event_id)`. Because the topological min-heap order depends solely on the event set $E$ and strictly preserves causal parent-before-child ordering, all peers holding $E$ converge to bit-identical materialized state regardless of arrival order, network partitions, or duplicate deliveries.
@@ -26,4 +26,4 @@ Every node linearizes its causally closed DAG using **Kahn's topological sort** 
 - Full control over per-event cryptographic signature and capability verification before persisting or gossiping.
 - Clean support for blind encrypted persistent replicas (verify outer DAG linkage without decryption keys).
 - Zero dependency version conflicts across the Iroh 1.7 crate ecosystem.
-- Slightly more protocol code in `atlify-board-sync`, mitigated by keeping the sync state machine small, CBOR-framed, and heavily tested against partitions, out-of-order arrivals, and duplicates.
+- Slightly more protocol code in `tavle-sync`, mitigated by keeping the sync state machine small, CBOR-framed, and heavily tested against partitions, out-of-order arrivals, and duplicates.

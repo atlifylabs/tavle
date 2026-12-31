@@ -1,0 +1,31 @@
+[package]
+name = "tavle_mobile_ffi"
+
+[targets.apple]
+enabled = true
+output = "../../apps/ios/Packages/AtlifyBoardMobileFFI"
+deployment_target = "17.0"
+include_macos = false
+
+[targets.apple.swift]
+module_name = "AtlifyBoardMobileFFI"
+tools_version = "5.10"
+error_style = "throwing"
+
+[targets.apple.spm]
+distribution = "local"
+layout = "bundled"
+skip_package_swift = false
+
+[targets.android]
+enabled = true
+output = "../../apps/android/tavle-mobile-ffi"
+min_sdk = 26
+
+[targets.android.kotlin]
+package = "com.kongeskog.atlifyboard.mobile"
+error_style = "throwing"
+factory_style = "constructors"
+
+[targets.wasm]
+enabled = false

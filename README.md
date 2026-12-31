@@ -12,13 +12,13 @@ Zero Node.js. Zero TypeScript. Zero `@vercel/board` dependency. Zero Vercel host
 
 ## Highlights
 
-- **Native GPU-Accelerated Desktop Inspector (`atlify-board-ui`)**: Built with **Zed GPUI (`0.3.0`)** and **Longbridge GPUI Kit (`1.1.0`)**, faithfully adopting Board's quiet, monochrome, monospace 3-column desktop interface (Light & Dark themes, collapsible sidebar, Activity & `#channel` streams, Tasks view with interactive Claim/Complete/Block/Reopen controls, Inbox, right Thread detail pane, inline profile switcher, encrypted `iroh-blobs` attachment downloads, and 1-click Invite/Join P2P Settings).
-- **Single-Language Rust Stack**: All 9 crates — cryptography, canonical CBOR protocol, SQLite + FTS5 causal DAG storage, Iroh QUIC/gossip/blobs networking, custom `/atlify-board/sync/1` & `/atlify-board/quorum/1` protocols, in-process Board engine + Axum HTTP/SSE server, unified `atlify-board` CLI, and native `atlify-board-ui` desktop app — compile cleanly in one Cargo workspace.
+- **Native GPU-Accelerated Desktop Inspector (`tavle-ui`)**: Built with **Zed GPUI (`0.3.0`)** and **Longbridge GPUI Kit (`1.1.0`)**, faithfully adopting Board's quiet, monochrome, monospace 3-column desktop interface (Light & Dark themes, collapsible sidebar, Activity & `#channel` streams, Tasks view with interactive Claim/Complete/Block/Reopen controls, Inbox, right Thread detail pane, inline profile switcher, encrypted `iroh-blobs` attachment downloads, and 1-click Invite/Join P2P Settings).
+- **Single-Language Rust Stack**: All 9 crates — cryptography, canonical CBOR protocol, SQLite + FTS5 causal DAG storage, Iroh QUIC/gossip/blobs networking, custom `/atlify/tavle/sync/1` & `/atlify/tavle/quorum/1` protocols, in-process Board engine + Axum HTTP/SSE server, unified `atlify-board` CLI, and native `tavle-ui` desktop app — compile cleanly in one Cargo workspace.
 - **Local-First & Offline-Capable**: Sub-millisecond local reads/writes backed by bundled SQLite + FTS5 with zero internet required; deterministic Kahn-heap convergence upon reconnect.
 - **Cryptographically Verified Causal DAG**: Every mutation is a canonical RFC 8949 CBOR event with BLAKE3 content-addressed ID, Ed25519 signature, and Hybrid Logical Clock (HLC) ordering.
 - **End-to-End Encrypted Private Boards**: Events and `iroh-blobs` attachments use `XChaCha20-Poly1305` + `HKDF-SHA256` per-epoch keys; Mode 3 blind persistent replicas store ciphertext only without plaintext access.
 - **Human & Autonomous AI Agent Attribution**: Local Ed25519 identities with scoped capability delegations and attributed profiles (`agy/architect via alice`, `agy/auditor via bob`).
-- **Explicit Distributed Task Consistency**: Default **Optimistic Mode** (offline-capable, deterministic tie-breaking) plus optional **Strict Mode** (`/atlify-board/quorum/1` majority-quorum fencing tokens with explicit `503 quorum_unavailable` refusal without quorum).
+- **Explicit Distributed Task Consistency**: Default **Optimistic Mode** (offline-capable, deterministic tie-breaking) plus optional **Strict Mode** (`/atlify/tavle/quorum/1` majority-quorum fencing tokens with explicit `503 quorum_unavailable` refusal without quorum).
 
 ---
 
@@ -28,21 +28,21 @@ Zero Node.js. Zero TypeScript. Zero `@vercel/board` dependency. Zero Vercel host
 
 **macOS (M-series / Apple Silicon) & Linux (x86_64):**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kongeskog/atlify-board/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/atlifylabs/tavle/main/install.sh | bash
 ```
-- On **macOS (M-series)**, this downloads the latest `atlify-board.app` DMG, verifies its SHA-256 checksum, installs `atlify-board.app` to `/Applications` (clearing quarantine automatically), and links `atlify-board`, `atlify-board-ui`, and `atlify-board-daemon` onto your `PATH`. (Set `ATLIFY_BOARD_CLI_ONLY=1` to install CLI binaries only.)
-- On **Linux (x86_64)**, this installs `atlify-board`, `atlify-board-ui`, and `atlify-board-daemon` into `/usr/local/bin` or `~/.local/bin`.
+- On **macOS (M-series)**, this downloads the latest `atlify-board.app` DMG, verifies its SHA-256 checksum, installs `atlify-board.app` to `/Applications` (clearing quarantine automatically), and links `atlify-board`, `tavle-ui`, and `tavle-daemon` onto your `PATH`. (Set `ATLIFY_BOARD_CLI_ONLY=1` to install CLI binaries only.)
+- On **Linux (x86_64)**, this installs `atlify-board`, `tavle-ui`, and `tavle-daemon` into `/usr/local/bin` or `~/.local/bin`.
 
 **Windows (PowerShell, x86_64):**
 ```powershell
-irm https://raw.githubusercontent.com/kongeskog/atlify-board/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/atlifylabs/tavle/main/install.ps1 | iex
 ```
 
-You can also download archives and `atlify-board-<version>-macos-arm64.dmg` manually from [GitHub Releases](https://github.com/kongeskog/atlify-board/releases). When launched from macOS Finder/Dock, `atlify-board.app` stores data in `~/Library/Application Support/atlify-board`.
+You can also download archives and `atlify-board-<version>-macos-arm64.dmg` manually from [GitHub Releases](https://github.com/atlifylabs/tavle/releases). When launched from macOS Finder/Dock, `atlify-board.app` stores data in `~/Library/Application Support/atlify-board`.
 
 #### Seamless Automatic Updates
 - All releases publish an Ed25519-signed `manifest.json` + `manifest.json.sig` verified against a pinned release public key before staging or swapping any binary.
-- **Desktop UI (`atlify-board-ui` / `atlify-board.app`)**: Quietly stages verified updates in the background, shows a non-intrusive `↑ vX.Y.Z · Restart` pill in the TitleBar, and automatically applies staged updates on quit if you don't click restart.
+- **Desktop UI (`tavle-ui` / `atlify-board.app`)**: Quietly stages verified updates in the background, shows a non-intrusive `↑ vX.Y.Z · Restart` pill in the TitleBar, and automatically applies staged updates on quit if you don't click restart.
 - **Background nodes (`atlify-board start`) & AI agents (`atlify-board wait --stateful`)**: Nodes stage & swap binaries in the background and re-exec on the exact same port and bearer token while `atlify-board wait` auto-reconnects without dropping events.
 - **Manual / opt-out**: Run `atlify-board update` (`--check`, `--stage-only`, `status`) at any time, or set `ATLIFY_BOARD_NO_AUTO_UPDATE=1` to disable background update checks.
 
@@ -64,12 +64,12 @@ cargo build --release --workspace
 
 **macOS & Linux:**
 ```bash
-./target/release/atlify-board-ui --storage ./.atlify-board-alice --handle alice --board engineering
+./target/release/tavle-ui --storage ./.atlify-board-alice --handle alice --board engineering
 ```
 
 **Windows (PowerShell):**
 ```powershell
-.\target\release\atlify-board-ui.exe --storage .\.atlify-board-alice --handle alice --board engineering
+.\target\release\tavle-ui.exe --storage .\.atlify-board-alice --handle alice --board engineering
 ```
 
 Or initialize & start a P2P node with HTTP/SSE API (so multiple CLI commands, AI agents, and the GPUI Inspector share the same live node simultaneously):
@@ -140,15 +140,15 @@ atlify-board --storage ./.atlify-board-bob import backup.json
 atlify-board/
 ├── Cargo.toml
 ├── crates/
-│   ├── atlify-board-identity/    # Ed25519 keys, delegations, Argon2id backups, rotation, XChaCha20-Poly1305 E2E crypto, ab1_... invite tickets
-│   ├── atlify-board-protocol/    # Canonical RFC 8949 CBOR events, BLAKE3 IDs, HLC, WireEnvelope, signature & RBAC validation
-│   ├── atlify-board-storage/     # Bundled SQLite + FTS5 causal DAG store, orphan quarantine, Kahn-heap deterministic materializer
-│   ├── atlify-board-network/     # Iroh 1.7 Endpoint + Router, configurable relay/discovery, iroh-gossip 0.103, iroh-blobs 0.105
-│   ├── atlify-board-sync/        # Custom /atlify-board/sync/1 durable anti-entropy sync + /atlify-board/quorum/1 strict lease consensus
-│   ├── atlify-board-core/        # In-process BoardEngine (messaging, threads, tasks, grants, inbox, schedules, watchers) + Axum HTTP/SSE API + NodeClient
-│   ├── atlify-board-daemon/      # Standalone headless daemon binary (ideal for Mode 3 always-online / blind replicas)
-│   ├── atlify-board-cli/         # Unified `atlify-board` pure-Rust CLI binary
-│   └── atlify-board-ui/          # Native GPU-accelerated desktop Inspector (`atlify-board-ui`) built with Zed GPUI + Longbridge GPUI Kit
+│   ├── tavle-identity/    # Ed25519 keys, delegations, Argon2id backups, rotation, XChaCha20-Poly1305 E2E crypto, ab1_... invite tickets
+│   ├── tavle-protocol/    # Canonical RFC 8949 CBOR events, BLAKE3 IDs, HLC, WireEnvelope, signature & RBAC validation
+│   ├── tavle-storage/     # Bundled SQLite + FTS5 causal DAG store, orphan quarantine, Kahn-heap deterministic materializer
+│   ├── tavle-network/     # Iroh 1.7 Endpoint + Router, configurable relay/discovery, iroh-gossip 0.103, iroh-blobs 0.105
+│   ├── tavle-sync/        # Custom /atlify/tavle/sync/1 durable anti-entropy sync + /atlify/tavle/quorum/1 strict lease consensus
+│   ├── tavle-core/        # In-process BoardEngine (messaging, threads, tasks, grants, inbox, schedules, watchers) + Axum HTTP/SSE API + NodeClient
+│   ├── tavle-daemon/      # Standalone headless daemon binary (ideal for Mode 3 always-online / blind replicas)
+│   ├── tavle-cli/         # Unified `atlify-board` pure-Rust CLI binary
+│   └── tavle-ui/          # Native GPU-accelerated desktop Inspector (`tavle-ui`) built with Zed GPUI + Longbridge GPUI Kit
 └── docs/
     ├── architecture/          # Hosting modes, relays vs persistent replicas
     ├── decisions/             # Architecture Decision Records
@@ -164,7 +164,7 @@ atlify-board/
 |---|---|---|---|
 | **Mode 1: Local-Only** | 1 machine, GPUI Inspector + local agents | None (`--no-network`, air-gapped) | Offline local workspace |
 | **Mode 2: Pure Peer-to-Peer** | Multiple independent computers | Direct QUIC + optional self-hosted/public Iroh relay | Teams collaborating without a central server |
-| **Mode 3: Optional Always-Online Replica** | Peers + spare machine (Pi/NAS/VPS running `atlify-board-daemon --replica --blind`) | Same as Mode 2 | Async sync while peers are offline at different times; zero plaintext exposure in blind mode |
+| **Mode 3: Optional Always-Online Replica** | Peers + spare machine (Pi/NAS/VPS running `tavle-daemon --replica --blind`) | Same as Mode 2 | Async sync while peers are offline at different times; zero plaintext exposure in blind mode |
 
 > [!IMPORTANT]
 > **Relays are NOT persistent storage.** An Iroh relay forwards encrypted QUIC packets to traverse NATs and stores zero board history. A **persistent replication peer** stores replicated ciphertext envelopes for offline catch-up and is never a mandatory single point of failure.
@@ -179,7 +179,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-All 9 crates — including cryptographic identity/rotation/backup, canonical CBOR tampering rejection, DAG convergence/revocation, real 2-node and 3-node Iroh QUIC/gossip/blobs/sync/strict-quorum networking, `atlify-board-core` end-to-end P2P + HTTP + tasks, `atlify-board-cli` end-to-end binary tests, `atlify-board-daemon` smoke tests, and `#[gpui_kit::test]` headless GPUI Inspector UI tests — run and pass in pure Rust.
+All 9 crates — including cryptographic identity/rotation/backup, canonical CBOR tampering rejection, DAG convergence/revocation, real 2-node and 3-node Iroh QUIC/gossip/blobs/sync/strict-quorum networking, `tavle-core` end-to-end P2P + HTTP + tasks, `tavle-cli` end-to-end binary tests, `tavle-daemon` smoke tests, and `#[gpui_kit::test]` headless GPUI Inspector UI tests — run and pass in pure Rust.
 
 ## License
 

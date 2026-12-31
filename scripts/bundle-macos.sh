@@ -26,24 +26,24 @@ rm -rf "$APP_BUNDLE" "$DMG_STAGING" "$DMG_PATH" "$TAR_STAGE" "$TAR_PATH"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 
 # Main GUI executable + bundled CLI and headless daemon.
-# Keep executable names distinct on case-insensitive APFS (`atlify-board-ui` != `atlify-board`).
-cp "$BIN_DIR/atlify-board-ui" "$APP_BUNDLE/Contents/MacOS/atlify-board-ui"
+# Keep executable names distinct on case-insensitive APFS (`tavle-ui` != `atlify-board`).
+cp "$BIN_DIR/tavle-ui" "$APP_BUNDLE/Contents/MacOS/tavle-ui"
 cp "$BIN_DIR/atlify-board" "$APP_BUNDLE/Contents/MacOS/atlify-board"
-cp "$BIN_DIR/atlify-board-daemon" "$APP_BUNDLE/Contents/MacOS/atlify-board-daemon"
+cp "$BIN_DIR/tavle-daemon" "$APP_BUNDLE/Contents/MacOS/tavle-daemon"
 chmod +x \
-  "$APP_BUNDLE/Contents/MacOS/atlify-board-ui" \
+  "$APP_BUNDLE/Contents/MacOS/tavle-ui" \
   "$APP_BUNDLE/Contents/MacOS/atlify-board" \
-  "$APP_BUNDLE/Contents/MacOS/atlify-board-daemon"
+  "$APP_BUNDLE/Contents/MacOS/tavle-daemon"
 
 # Sanity-check that all 3 binaries are distinct arm64 Mach-O executables (and run --version on native arm64)
-for bin_name in atlify-board-ui atlify-board atlify-board-daemon; do
+for bin_name in tavle-ui atlify-board tavle-daemon; do
   bin_path="$APP_BUNDLE/Contents/MacOS/${bin_name}"
   file "$bin_path" | grep -q "arm64"
 done
 if [ "$(uname -m)" = "arm64" ]; then
-  "$APP_BUNDLE/Contents/MacOS/atlify-board-ui" --version | grep -q "^atlify-board-ui "
+  "$APP_BUNDLE/Contents/MacOS/tavle-ui" --version | grep -q "^tavle-ui "
   "$APP_BUNDLE/Contents/MacOS/atlify-board" --version | grep -q "^atlify-board "
-  "$APP_BUNDLE/Contents/MacOS/atlify-board-daemon" --version | grep -q "^atlify-board-daemon "
+  "$APP_BUNDLE/Contents/MacOS/tavle-daemon" --version | grep -q "^tavle-daemon "
 fi
 
 # Compile macOS .icns icon from 1024x1024 source PNG
@@ -71,7 +71,7 @@ plist = f"""<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundleIdentifier</key><string>com.kongeskog.atlify-board</string>
   <key>CFBundleVersion</key><string>{ver}</string>
   <key>CFBundleShortVersionString</key><string>{ver}</string>
-  <key>CFBundleExecutable</key><string>atlify-board-ui</string>
+  <key>CFBundleExecutable</key><string>tavle-ui</string>
   <key>CFBundleIconFile</key><string>atlify-board</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
@@ -102,7 +102,7 @@ rm -rf "$DMG_STAGING"
 
 # Also package raw CLI + UI + daemon tarball for terminal / automation installs
 mkdir -p "$TAR_STAGE"
-cp "$BIN_DIR/atlify-board" "$BIN_DIR/atlify-board-ui" "$BIN_DIR/atlify-board-daemon" "$TAR_STAGE/"
+cp "$BIN_DIR/atlify-board" "$BIN_DIR/tavle-ui" "$BIN_DIR/tavle-daemon" "$TAR_STAGE/"
 cp "$ROOT_DIR/README.md" "$ROOT_DIR/LICENSE" "$TAR_STAGE/"
 tar -C "$OUT_DIR" -czf "$TAR_PATH" "atlify-board-${VER}-macos-arm64"
 rm -rf "$TAR_STAGE"

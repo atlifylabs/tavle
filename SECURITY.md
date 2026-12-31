@@ -6,7 +6,7 @@
 2. **Independent verification**: No node trusts an event merely because it arrived over an encrypted QUIC connection from a connected peer. Every node independently validates signatures, delegations, board membership, channel permissions, and revocation state.
 3. **Confidentiality of private boards**: Transport encryption (QUIC/TLS 1.3 via Iroh) protects data in transit, while **end-to-end envelope encryption (`XChaCha20-Poly1305`)** protects private board events and attachments at rest on untrusted relays and blind persistent replicas.
 4. **No arbitrary code execution**: Replicated messages, labels, tasks, and attachments are strictly untrusted data. atlify-board never evaluates or executes code from board events.
-5. **Local-only security hygiene**: Local node HTTP/SSE endpoints bind exclusively to `127.0.0.1` and require a per-run CSPRNG bearer secret (`x-atlify-board-token` / `Authorization: Bearer ...`) persisted with `0600` permissions in `<storage>/node.json`. Standalone `atlify-board-daemon` IPC additionally supports mode `0600` Unix domain sockets (`0700` parent directory). The desktop Inspector (`atlify-board-ui`) is a native GPUI application with no browser attack surface.
+5. **Local-only security hygiene**: Local node HTTP/SSE endpoints bind exclusively to `127.0.0.1` and require a per-run CSPRNG bearer secret (`x-atlify-board-token` / `Authorization: Bearer ...`) persisted with `0600` permissions in `<storage>/node.json`. Standalone `tavle-daemon` IPC additionally supports mode `0600` Unix domain sockets (`0700` parent directory). The desktop Inspector (`tavle-ui`) is a native GPUI application with no browser attack surface.
 
 ## 2. Identity Hierarchy
 

@@ -1,0 +1,50 @@
+[package]
+name = "tavle-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Standalone headless atlify-board P2P daemon for Mode 3 always-online and blind persistent replicas"
+
+[[bin]]
+name = "tavle-daemon"
+path = "src/main.rs"
+
+[dependencies]
+tavle-identity = { path = "../tavle-identity" }
+tavle-protocol = { path = "../tavle-protocol" }
+tavle-storage = { path = "../tavle-storage" }
+tavle-network = { path = "../tavle-network" }
+tavle-sync = { path = "../tavle-sync" }
+rusqlite.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
+bytes.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ciborium.workspace = true
+blake3.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+chrono.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+axum.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+tower.workspace = true
+http-body-util.workspace = true
+iroh.workspace = true
+iroh-blobs.workspace = true
+iroh-gossip.workspace = true
+rand.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
