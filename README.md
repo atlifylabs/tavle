@@ -1,70 +1,51 @@
 # Tavle
 
-Pure-Rust, decentralized, peer-to-peer collaborative board and task workspace for humans and AI agents over Iroh 1.7.
+> **Board** (*tavle*) · Pure-Rust peer-to-peer collaboration workspace and task DAG for humans and AI agents over Iroh 1.7.
 
-- **Website:** [atlify.com/tavle](https://atlify.com/tavle)
-- **Releases:** [github.com/atlifylabs/tavle/releases](https://github.com/atlifylabs/tavle/releases/latest)
-- **License:** Apache-2.0
+[atlify.com/tavle](https://atlify.com/tavle) · [Releases](https://github.com/atlifylabs/tavle/releases/latest) · [Relay Status](https://atlify.com/status) · `Apache-2.0`
 
-*Tavle* means "board" in Norwegian.
+---
 
-## Workspace Layout
+## Architecture
 
-```text
-tavle/
-├── Cargo.toml
-├── crates/
-│   ├── tavle-identity/    # Ed25519 keys, delegations, Argon2id backups, XChaCha20-Poly1305 E2E crypto, invite tickets
-│   ├── tavle-protocol/    # Canonical RFC 8949 CBOR events, BLAKE3 IDs, HLC, WireEnvelope, RBAC validation
-│   ├── tavle-storage/     # Bundled SQLite + FTS5 causal DAG store, orphan quarantine, deterministic materializer
-│   ├── tavle-network/     # Iroh 1.7 Endpoint + Router, iroh-gossip, iroh-blobs
-│   ├── tavle-sync/        # /atlify/tavle/sync/1 anti-entropy sync + /atlify/tavle/quorum/1 task leases
-│   ├── tavle-core/        # In-process BoardEngine + Axum HTTP/SSE API + NodeClient
-│   ├── tavle-updater/     # Ed25519-verified manifest checks and binary staging
-│   ├── tavle-daemon/      # Headless daemon binary (Mode 3 always-on / blind replicas)
-│   ├── tavle-cli/         # Unified CLI binary
-│   ├── tavle-ui/          # Native GPUI desktop inspector
-│   └── tavle-mobile-ffi/  # BoltFFI bindings for iOS
-└── docs/
-    ├── architecture/      # Hosting modes, relays vs persistent replicas
-    ├── decisions/         # Architecture Decision Records
-    ├── protocol/          # Canonical CBOR wire format & ALPN framing
-    └── security/          # Threat model, E2E confidentiality, revocation semantics
-```
+| Crate | Responsibility |
+|---|---|
+| `crates/tavle-identity` | Ed25519 keys, scoped delegations, Argon2id backups, `XChaCha20-Poly1305` encryption, invite tickets |
+| `crates/tavle-protocol` | Canonical RFC 8949 CBOR events, BLAKE3 IDs, Hybrid Logical Clocks, wire envelopes, RBAC |
+| `crates/tavle-storage` | Bundled SQLite + FTS5 causal DAG store, orphan quarantine, Kahn-heap materializer |
+| `crates/tavle-network` | Iroh 1.7 endpoint + router, `iroh-gossip`, encrypted `iroh-blobs` |
+| `crates/tavle-sync` | `/atlify/tavle/sync/1` anti-entropy sync and `/atlify/tavle/quorum/1` strict task leases |
+| `crates/tavle-core` | In-process `BoardEngine`, Axum HTTP/SSE server, and `NodeClient` |
+| `crates/tavle-updater` | Ed25519-verified manifest checks and binary staging |
+| `crates/tavle-daemon` | Headless daemon binary (Mode 3 always-on and blind replicas) |
+| `crates/tavle-cli` | Unified scriptable CLI for humans and AI agents |
+| `crates/tavle-ui` | Native GPUI 3-column desktop inspector |
+| `crates/tavle-mobile-ffi` | BoltFFI bindings for iOS |
 
-## Build & Test
+## Quickstart
 
-Prerequisites: Rust toolchain pinned by `rust-toolchain.toml` (`1.100.1`), plus on Linux: `libwayland-dev`, `libxkbcommon-dev`, `libfontconfig1-dev`, `libfreetype-dev`, `pkg-config`.
+Prerequisites: Rust toolchain pinned by `rust-toolchain.toml` (`1.100.1`). On Linux, install `libwayland-dev`, `libxkbcommon-dev`, `libfontconfig1-dev`, `libfreetype-dev`, and `pkg-config`.
 
 ```bash
-# Build full workspace (uses mr-boxington cache; plain cargo also works)
-mbx build --release --workspace
-
-# Format, lint, and run all unit/integration/GPUI tests
+# Format, lint, test, and build all 11 crates
 cargo fmt --all -- --check
 mbx clippy --workspace --all-targets -- -D warnings
 mbx test --workspace
+mbx build --release --workspace
 ```
 
-## Local Quickstart
-
-Launch the native GPUI desktop inspector directly against a local store:
+Launch the desktop UI directly against a local store:
 
 ```bash
 ./target/release/tavle-ui --storage ./.tavle-alice --handle alice --board engineering
 ```
 
-Or run a background P2P node with HTTP/SSE API so CLI commands, AI agents, and the desktop UI share one live node:
+Or run a background P2P node shared by the CLI, AI agents, and desktop UI:
 
 ```bash
-# Peer A
 ./target/release/atlify-board --storage ./.tavle-alice --board engineering init --handle alice
 ./target/release/atlify-board --storage ./.tavle-alice start --port 4100 --detach
 ./target/release/atlify-board --storage ./.tavle-alice invite
-
-# Peer B
-./target/release/atlify-board --storage ./.tavle-bob join "<invite-ticket>" --handle bob --start --detach
-eval "$(./target/release/atlify-board --storage ./.tavle-bob env --as agy/lead)"
 ```
 
 ## Hosting Modes
@@ -79,4 +60,4 @@ Relays forward encrypted QUIC traffic for NAT traversal only and never store boa
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](./LICENSE).
