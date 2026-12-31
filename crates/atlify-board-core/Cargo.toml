@@ -1,0 +1,39 @@
+[package]
+name = "atlify-board-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust decentralized, peer-to-peer, local-first Board engine over Iroh"
+
+[dependencies]
+atlify-board-identity = { path = "../atlify-board-identity" }
+atlify-board-protocol = { path = "../atlify-board-protocol" }
+atlify-board-storage = { path = "../atlify-board-storage" }
+atlify-board-network = { path = "../atlify-board-network" }
+atlify-board-sync = { path = "../atlify-board-sync" }
+
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+futures-util = { workspace = true }
+bytes = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }
+iroh = { workspace = true }
+axum = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+tower = { workspace = true }
+http-body-util = { workspace = true }
+reqwest = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

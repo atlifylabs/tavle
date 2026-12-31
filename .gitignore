@@ -4,10 +4,12 @@ dist/
 
 # Generated mobile FFI packages & Xcode projects
 apps/ios/Packages/
-apps/ios/Atlify.xcodeproj/
-apps/android/atlify-mobile-ffi/
+apps/ios/atlify-board.xcodeproj/
+apps/android/atlify-board-mobile-ffi/
 
-# Local Atlify node storage & test workspaces
+# Local atlify-board node storage & test workspaces
+.atlify-board/
+.atlify-board-*/
 .atlify/
 .atlify-*/
 .board/

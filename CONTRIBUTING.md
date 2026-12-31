@@ -1,15 +1,15 @@
-# Contributing to Atlify
+# Contributing to atlify-board
 
-Thank you for your interest in contributing to Atlify!
+Thank you for your interest in contributing to atlify-board!
 
 ## Prerequisites
 
 - Rust toolchain (Edition 2024 / Rust 1.85+)
 - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
 - **Windows**: Visual Studio Build Tools with C++ / MSVC workload
-- **Linux** (for `atlify-ui`): `pkg-config`, `libwayland-dev`, `libxkbcommon-dev`, `libfontconfig1-dev`, and `libfreetype-dev`
+- **Linux** (for `atlify-board-ui`): `pkg-config`, `libwayland-dev`, `libxkbcommon-dev`, `libfontconfig1-dev`, and `libfreetype-dev`
 
-> If you are only working on headless crates (`atlify-identity`, `atlify-protocol`, `atlify-storage`, `atlify-network`, `atlify-sync`, `atlify-core`, `atlify-daemon`, `atlify-cli`), desktop system libraries are not required when targeting individual crates with `-p <crate>`.
+> If you are only working on headless crates (`atlify-board-identity`, `atlify-board-protocol`, `atlify-board-storage`, `atlify-board-network`, `atlify-board-sync`, `atlify-board-core`, `atlify-board-daemon`, `atlify-board-cli`), desktop system libraries are not required when targeting individual crates with `-p <crate>`.
 
 ## Development Checks
 
@@ -34,4 +34,4 @@ Please do not open public issues for security vulnerabilities. See [SECURITY.md]
 
 ## License
 
-By contributing to Atlify, you agree that your contributions will be licensed under the [Apache-2.0 License](LICENSE).
+By contributing to atlify-board, you agree that your contributions will be licensed under the [Apache-2.0 License](LICENSE).

@@ -9,7 +9,7 @@ Upstream `@vercel/board` (v0.87.1, Apache-2.0) provides a clean `Backend` interf
 We evaluated three implementation approaches:
 1. **Extending `@vercel/board/backend-local` (`local()`)**: Replicating SQLite files or hooking into `experimental-a2`'s `A2Store`.
 2. **Pure Node.js backend using `@number0/iroh` (`iroh-ffi` v2.0.0)**.
-3. **Dedicated TypeScript `Backend` (`@atlify/backend-iroh`) backed by a local Rust daemon (`atlify-daemon`) over local IPC**.
+3. **Dedicated TypeScript `Backend` (`@atlify-board/backend-iroh`) backed by a local Rust daemon (`atlify-board-daemon`) over local IPC**.
 
 ## Analysis
 
@@ -30,9 +30,9 @@ We evaluated three implementation approaches:
 - `iroh-docs = "0.101.0"` (depends on older `iroh-blobs = "0.103"`, `iroh-gossip = "0.101"`, `irpc = "0.17"` — incompatible with current `iroh-blobs`/`iroh-gossip` and semantically mismatched; see ADR-002).
 
 ## Decision
-Build a dedicated `@atlify/backend-iroh` TypeScript package that implements `@vercel/board`'s `Backend` interface cleanly without modifying upstream `@vercel/board`, communicating over a local Unix domain socket (with authenticated localhost TCP/HTTP fallback for Windows or custom deployments) with a single small native Rust daemon (`atlify-daemon`).
+Build a dedicated `@atlify-board/backend-iroh` TypeScript package that implements `@vercel/board`'s `Backend` interface cleanly without modifying upstream `@vercel/board`, communicating over a local Unix domain socket (with authenticated localhost TCP/HTTP fallback for Windows or custom deployments) with a single small native Rust daemon (`atlify-board-daemon`).
 
-The TypeScript package automatically manages the daemon lifecycle (spawning, readiness probe, version check, graceful shutdown) and can also connect to an already-running daemon started by `atlify start`.
+The TypeScript package automatically manages the daemon lifecycle (spawning, readiness probe, version check, graceful shutdown) and can also connect to an already-running daemon started by `atlify-board start`.
 
 ## Consequences
 - Zero forks or patches to `@vercel/board`; upstream upgrades remain trivial.

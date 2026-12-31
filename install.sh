@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Atlify installer for macOS (Apple Silicon / M-series) and Linux (x86_64).
+# atlify-board installer for macOS (Apple Silicon / M-series) and Linux (x86_64).
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/kongeskog/atlify/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/kongeskog/atlify-board/main/install.sh | bash
 #
 # Optional environment variables:
-#   ATLIFY_VERSION   Specific tag to install (e.g. v0.1.0). Defaults to latest release.
-#   ATLIFY_BIN_DIR   Directory for CLI binaries/symlinks (default: ~/.local/bin, or /usr/local/bin if writable).
-#   ATLIFY_APP_DIR   macOS Applications directory (default: /Applications, falls back to ~/Applications).
-#   ATLIFY_CLI_ONLY  Set to 1 on macOS to install only CLI binaries instead of Atlify.app.
+#   ATLIFY_BOARD_VERSION   Specific tag to install (e.g. v0.1.0). Defaults to latest release.
+#   ATLIFY_BOARD_BIN_DIR   Directory for CLI binaries/symlinks (default: ~/.local/bin, or /usr/local/bin if writable).
+#   ATLIFY_BOARD_APP_DIR   macOS Applications directory (default: /Applications, falls back to ~/Applications).
+#   ATLIFY_BOARD_CLI_ONLY  Set to 1 on macOS to install only CLI binaries instead of atlify-board.app.
 
 set -euo pipefail
 
-REPO="kongeskog/atlify"
+REPO="kongeskog/atlify-board"
 TMP_DIR=""
 MOUNT_DIR=""
 
@@ -79,10 +79,10 @@ verify_checksum() {
 }
 
 resolve_version() {
-  if [ -n "${ATLIFY_VERSION:-}" ]; then
-    case "$ATLIFY_VERSION" in
-      v*) printf '%s\n' "$ATLIFY_VERSION" ;;
-      *)  printf 'v%s\n' "$ATLIFY_VERSION" ;;
+  if [ -n "${ATLIFY_BOARD_VERSION:-}" ]; then
+    case "$ATLIFY_BOARD_VERSION" in
+      v*) printf '%s\n' "$ATLIFY_BOARD_VERSION" ;;
+      *)  printf 'v%s\n' "$ATLIFY_BOARD_VERSION" ;;
     esac
     return 0
   fi
@@ -91,14 +91,14 @@ resolve_version() {
   local tag
   tag="$(curl -fsSL "$api_url" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
   if [ -z "$tag" ]; then
-    err "failed to resolve latest release tag from ${api_url} (set ATLIFY_VERSION=v0.1.0 to override)"
+    err "failed to resolve latest release tag from ${api_url} (set ATLIFY_BOARD_VERSION=v0.1.0 to override)"
   fi
   printf '%s\n' "$tag"
 }
 
 choose_bin_dir() {
-  if [ -n "${ATLIFY_BIN_DIR:-}" ]; then
-    printf '%s\n' "$ATLIFY_BIN_DIR"
+  if [ -n "${ATLIFY_BOARD_BIN_DIR:-}" ]; then
+    printf '%s\n' "$ATLIFY_BOARD_BIN_DIR"
     return 0
   fi
   if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
@@ -109,8 +109,8 @@ choose_bin_dir() {
 }
 
 choose_macos_app_dir() {
-  if [ -n "${ATLIFY_APP_DIR:-}" ]; then
-    printf '%s\n' "$ATLIFY_APP_DIR"
+  if [ -n "${ATLIFY_BOARD_APP_DIR:-}" ]; then
+    printf '%s\n' "$ATLIFY_BOARD_APP_DIR"
     return 0
   fi
   if [ -d "/Applications" ] && [ -w "/Applications" ]; then
@@ -142,22 +142,22 @@ main() {
 
   case "${os}:${arch}" in
     Darwin:arm64|Darwin:aarch64)
-      if [ "${ATLIFY_CLI_ONLY:-0}" = "1" ]; then
+      if [ "${ATLIFY_BOARD_CLI_ONLY:-0}" = "1" ]; then
         need_cmd tar
-        local asset="atlify-${ver}-macos-arm64.tar.gz"
+        local asset="atlify-board-${ver}-macos-arm64.tar.gz"
         say "Downloading ${asset} (${tag})..."
         curl -fL --progress-bar "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
         verify_checksum "${TMP_DIR}/${asset}" "$asset" "$sums_path"
         tar -xzf "${TMP_DIR}/${asset}" -C "$TMP_DIR"
-        local stage="${TMP_DIR}/atlify-${ver}-macos-arm64"
-        install -m 755 "${stage}/atlify" "${bin_dir}/atlify"
-        install -m 755 "${stage}/atlify-ui" "${bin_dir}/atlify-ui"
-        install -m 755 "${stage}/atlify-daemon" "${bin_dir}/atlify-daemon"
-        xattr -dr com.apple.quarantine "${bin_dir}/atlify" "${bin_dir}/atlify-ui" "${bin_dir}/atlify-daemon" >/dev/null 2>&1 || true
+        local stage="${TMP_DIR}/atlify-board-${ver}-macos-arm64"
+        install -m 755 "${stage}/atlify-board" "${bin_dir}/atlify-board"
+        install -m 755 "${stage}/atlify-board-ui" "${bin_dir}/atlify-board-ui"
+        install -m 755 "${stage}/atlify-board-daemon" "${bin_dir}/atlify-board-daemon"
+        xattr -dr com.apple.quarantine "${bin_dir}/atlify-board" "${bin_dir}/atlify-board-ui" "${bin_dir}/atlify-board-daemon" >/dev/null 2>&1 || true
         say "Installed CLI binaries into ${bin_dir}"
       else
         need_cmd hdiutil
-        local asset="atlify-${ver}-macos-arm64.dmg"
+        local asset="atlify-board-${ver}-macos-arm64.dmg"
         say "Downloading ${asset} (${tag})..."
         curl -fL --progress-bar "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
         verify_checksum "${TMP_DIR}/${asset}" "$asset" "$sums_path"
@@ -170,39 +170,39 @@ main() {
         local app_dir
         app_dir="$(choose_macos_app_dir)"
         mkdir -p "$app_dir"
-        local dest_app="${app_dir}/Atlify.app"
+        local dest_app="${app_dir}/atlify-board.app"
         rm -rf "$dest_app"
-        say "Installing Atlify.app to ${dest_app}..."
-        ditto "${MOUNT_DIR}/Atlify.app" "$dest_app"
+        say "Installing atlify-board.app to ${dest_app}..."
+        ditto "${MOUNT_DIR}/atlify-board.app" "$dest_app"
         hdiutil detach "$MOUNT_DIR" -quiet
         MOUNT_DIR=""
 
         # Clear Gatekeeper quarantine for ad-hoc signed Apple Silicon bundle
         xattr -dr com.apple.quarantine "$dest_app" >/dev/null 2>&1 || true
 
-        ln -sf "${dest_app}/Contents/MacOS/atlify" "${bin_dir}/atlify"
-        ln -sf "${dest_app}/Contents/MacOS/atlify-ui" "${bin_dir}/atlify-ui"
-        ln -sf "${dest_app}/Contents/MacOS/atlify-daemon" "${bin_dir}/atlify-daemon"
+        ln -sf "${dest_app}/Contents/MacOS/atlify-board" "${bin_dir}/atlify-board"
+        ln -sf "${dest_app}/Contents/MacOS/atlify-board-ui" "${bin_dir}/atlify-board-ui"
+        ln -sf "${dest_app}/Contents/MacOS/atlify-board-daemon" "${bin_dir}/atlify-board-daemon"
         say "Installed ${dest_app} and linked CLI commands in ${bin_dir}"
       fi
       ;;
 
     Darwin:*)
-      err "Atlify prebuilt macOS releases target Apple Silicon (M-series, arm64). Detected architecture: ${arch}. Build from source with: cargo build --release --workspace"
+      err "atlify-board prebuilt macOS releases target Apple Silicon (M-series, arm64). Detected architecture: ${arch}. Build from source with: cargo build --release --workspace"
       ;;
 
     Linux:x86_64|Linux:amd64)
       need_cmd tar
-      local asset="atlify-${ver}-linux-x86_64.tar.gz"
+      local asset="atlify-board-${ver}-linux-x86_64.tar.gz"
       say "Downloading ${asset} (${tag})..."
       curl -fL --progress-bar "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
       verify_checksum "${TMP_DIR}/${asset}" "$asset" "$sums_path"
       tar -xzf "${TMP_DIR}/${asset}" -C "$TMP_DIR"
-      local stage="${TMP_DIR}/atlify-${ver}-linux-x86_64"
-      install -m 755 "${stage}/atlify" "${bin_dir}/atlify"
-      install -m 755 "${stage}/atlify-ui" "${bin_dir}/atlify-ui"
-      install -m 755 "${stage}/atlify-daemon" "${bin_dir}/atlify-daemon"
-      say "Installed atlify, atlify-ui, and atlify-daemon into ${bin_dir}"
+      local stage="${TMP_DIR}/atlify-board-${ver}-linux-x86_64"
+      install -m 755 "${stage}/atlify-board" "${bin_dir}/atlify-board"
+      install -m 755 "${stage}/atlify-board-ui" "${bin_dir}/atlify-board-ui"
+      install -m 755 "${stage}/atlify-board-daemon" "${bin_dir}/atlify-board-daemon"
+      say "Installed atlify-board, atlify-board-ui, and atlify-board-daemon into ${bin_dir}"
       ;;
 
     *)
@@ -221,13 +221,13 @@ main() {
   esac
 
   printf '\n'
-  say "Atlify ${tag} installed successfully!"
-  if [ "$os" = "Darwin" ] && [ "${ATLIFY_CLI_ONLY:-0}" != "1" ]; then
-    printf '  Launch desktop app: open -a Atlify   (or: atlify ui)\n'
+  say "atlify-board ${tag} installed successfully!"
+  if [ "$os" = "Darwin" ] && [ "${ATLIFY_BOARD_CLI_ONLY:-0}" != "1" ]; then
+    printf '  Launch desktop app: open -a atlify-board   (or: atlify-board ui)\n'
   else
-    printf '  Launch desktop app: atlify ui\n'
+    printf '  Launch desktop app: atlify-board ui\n'
   fi
-  printf '  CLI help:           atlify --help\n'
+  printf '  CLI help:           atlify-board --help\n'
 }
 
 main "$@"

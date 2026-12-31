@@ -36,12 +36,12 @@ We need to map our decentralized causal DAG onto `@vercel/board`'s protocol whil
 - `revision`: Positive integer equal to the count of `{message.posted, message.edited, message.deleted}` events applied to that message (`1` on post, incremented ONLY on edit or delete; unchanged by reactions and labels).
 
 ### 4. Documented Semantic Differences from Centralized Boards
-| Area | Centralized Board (`local()` / Postgres) | Atlify (Decentralized Iroh) |
+| Area | Centralized Board (`local()` / Postgres) | atlify-board (Decentralized Iroh) |
 | --- | --- | --- |
 | **Global ordering** | Single linear server arrival order | Causal DAG topological order + `(HLC, event_id)` tie-breaker; strictly causal, rebuildable, deterministic across peers |
 | **Cursors across machines** | Global log index valid on any server replica | `seq_<N>` is node-local arrival order (so late remote events are never skipped); message IDs (`msg_...`) are global across all peers |
 | **Preconditions (`after`, `revision`, `if`)** | Globally linearizable across all clients | Atomic on a single node (passes all conformance race tests); across offline partitions, resolved deterministically on sync |
-| **Exclusive task claims** | Always single-node atomic | Optimistic mode (offline-capable, deterministic tie-break on sync, potential duplicate execution documented) OR Strict mode (majority quorum over `/atlify/quorum/1`, `503 quorum_unavailable` without quorum) |
+| **Exclusive task claims** | Always single-node atomic | Optimistic mode (offline-capable, deterministic tie-break on sync, potential duplicate execution documented) OR Strict mode (majority quorum over `/atlify-board/quorum/1`, `503 quorum_unavailable` without quorum) |
 | **Managed Vercel Syncs (`/syncs`)** | 501 `no_managed_sync` on `local()` | 501 `no_managed_sync` (same as `local()`; `board({ sync })` still works locally) |
 | **Direct Uploads (`/attachments/uploads`)** | 501 `no_direct_uploads` on `local()` | 501 `no_direct_uploads` (same as `local()`; attachments replicate via `iroh-blobs` up to configured limits) |
 

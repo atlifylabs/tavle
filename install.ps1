@@ -1,38 +1,38 @@
-# Atlify installer for Windows (x86_64).
+# atlify-board installer for Windows (x86_64).
 #
 # Usage (PowerShell):
-#   irm https://raw.githubusercontent.com/kongeskog/atlify/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/kongeskog/atlify-board/main/install.ps1 | iex
 #
 # Optional environment variables:
-#   $env:ATLIFY_VERSION  Specific tag (e.g. v0.1.0). Defaults to latest release.
-#   $env:ATLIFY_BIN_DIR  Install directory (default: %LOCALAPPDATA%\Programs\Atlify\bin).
+#   $env:ATLIFY_BOARD_VERSION  Specific tag (e.g. v0.1.0). Defaults to latest release.
+#   $env:ATLIFY_BOARD_BIN_DIR  Install directory (default: %LOCALAPPDATA%\Programs\atlify-board\bin).
 
 $ErrorActionPreference = "Stop"
 
-$Repo = "kongeskog/atlify"
+$Repo = "kongeskog/atlify-board"
 
-if ($env:ATLIFY_VERSION) {
-    $Tag = if ($env:ATLIFY_VERSION.StartsWith("v")) { $env:ATLIFY_VERSION } else { "v$($env:ATLIFY_VERSION)" }
+if ($env:ATLIFY_BOARD_VERSION) {
+    $Tag = if ($env:ATLIFY_BOARD_VERSION.StartsWith("v")) { $env:ATLIFY_BOARD_VERSION } else { "v$($env:ATLIFY_BOARD_VERSION)" }
 } else {
-    $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "atlify-installer" }
+    $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "atlify-board-installer" }
     $Tag = $Release.tag_name
 }
 
 if (-not $Tag) {
-    throw "Failed to resolve Atlify release tag. Set `$env:ATLIFY_VERSION = 'v0.1.0' to override."
+    throw "Failed to resolve atlify-board release tag. Set `$env:ATLIFY_BOARD_VERSION = 'v0.1.0' to override."
 }
 
 $Ver = $Tag.TrimStart("v")
-$Asset = "atlify-$Ver-windows-x86_64.zip"
+$Asset = "atlify-board-$Ver-windows-x86_64.zip"
 $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 
-$BinDir = if ($env:ATLIFY_BIN_DIR) {
-    $env:ATLIFY_BIN_DIR
+$BinDir = if ($env:ATLIFY_BOARD_BIN_DIR) {
+    $env:ATLIFY_BOARD_BIN_DIR
 } else {
-    Join-Path $env:LOCALAPPDATA "Programs\Atlify\bin"
+    Join-Path $env:LOCALAPPDATA "Programs\atlify-board\bin"
 }
 
-$TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("atlify-install-" + [System.Guid]::NewGuid().ToString("N"))
+$TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("atlify-board-install-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $TmpDir | Out-Null
 
 try {
@@ -60,10 +60,10 @@ try {
     Expand-Archive -Path $ZipPath -DestinationPath $ExtractDir -Force
 
     New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
-    $Stage = Join-Path $ExtractDir "atlify-$Ver-windows-x86_64"
-    Copy-Item (Join-Path $Stage "atlify.exe") $BinDir -Force
-    Copy-Item (Join-Path $Stage "atlify-ui.exe") $BinDir -Force
-    Copy-Item (Join-Path $Stage "atlify-daemon.exe") $BinDir -Force
+    $Stage = Join-Path $ExtractDir "atlify-board-$Ver-windows-x86_64"
+    Copy-Item (Join-Path $Stage "atlify-board.exe") $BinDir -Force
+    Copy-Item (Join-Path $Stage "atlify-board-ui.exe") $BinDir -Force
+    Copy-Item (Join-Path $Stage "atlify-board-daemon.exe") $BinDir -Force
 
     $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
     $PathParts = @()
@@ -80,10 +80,10 @@ try {
         $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
         if (Test-Path $StartMenuDir) {
             $WshShell = New-Object -ComObject WScript.Shell
-            $Shortcut = $WshShell.CreateShortcut((Join-Path $StartMenuDir "Atlify.lnk"))
-            $Shortcut.TargetPath = Join-Path $BinDir "atlify-ui.exe"
-            $Shortcut.IconLocation = "$(Join-Path $BinDir 'atlify-ui.exe'),0"
-            $Shortcut.Description = "Atlify decentralized collaborative workspace"
+            $Shortcut = $WshShell.CreateShortcut((Join-Path $StartMenuDir "atlify-board.lnk"))
+            $Shortcut.TargetPath = Join-Path $BinDir "atlify-board-ui.exe"
+            $Shortcut.IconLocation = "$(Join-Path $BinDir 'atlify-board-ui.exe'),0"
+            $Shortcut.Description = "atlify-board decentralized collaborative workspace"
             $Shortcut.Save()
         }
         Start-Process -FilePath "ie4uinit.exe" -ArgumentList "-show" -WindowStyle Hidden -ErrorAction SilentlyContinue
@@ -92,9 +92,9 @@ try {
     }
 
     Write-Host ""
-    Write-Host "==> Atlify $Tag installed successfully into $BinDir!"
-    Write-Host "  Launch desktop app: atlify ui   (or: atlify-ui.exe)"
-    Write-Host "  CLI help:           atlify --help"
+    Write-Host "==> atlify-board $Tag installed successfully into $BinDir!"
+    Write-Host "  Launch desktop app: atlify-board ui   (or: atlify-board-ui.exe)"
+    Write-Host "  CLI help:           atlify-board --help"
 } finally {
     if (Test-Path $TmpDir) {
         Remove-Item -Recurse -Force $TmpDir

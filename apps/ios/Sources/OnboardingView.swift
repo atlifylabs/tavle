@@ -4,7 +4,7 @@ import UIKit
 #endif
 
 struct OnboardingView: View {
-    @EnvironmentObject private var store: AtlifyStore
+    @EnvironmentObject private var store: AtlifyBoardStore
     @State private var handle = ""
     @State private var ticket = ""
     @State private var newBoardName = ""
@@ -20,7 +20,7 @@ struct OnboardingView: View {
                 }
 
                 Section {
-                    TextField("Paste at1_... invite ticket", text: $ticket, axis: .vertical)
+                    TextField("Paste ab1_... invite ticket", text: $ticket, axis: .vertical)
                         .lineLimit(3...6)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -66,7 +66,7 @@ struct OnboardingView: View {
                     .disabled(newBoardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
                 }
             }
-            .navigationTitle("Atlify")
+            .navigationTitle("atlify-board")
         }
     }
 }

@@ -1,24 +1,24 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/atlify-identity",
-    "crates/atlify-protocol",
-    "crates/atlify-storage",
-    "crates/atlify-network",
-    "crates/atlify-sync",
-    "crates/atlify-updater",
-    "crates/atlify-core",
-    "crates/atlify-mobile-ffi",
-    "crates/atlify-daemon",
-    "crates/atlify-cli",
-    "crates/atlify-ui",
+    "crates/atlify-board-identity",
+    "crates/atlify-board-protocol",
+    "crates/atlify-board-storage",
+    "crates/atlify-board-network",
+    "crates/atlify-board-sync",
+    "crates/atlify-board-updater",
+    "crates/atlify-board-core",
+    "crates/atlify-board-mobile-ffi",
+    "crates/atlify-board-daemon",
+    "crates/atlify-board-cli",
+    "crates/atlify-board-ui",
 ]
 
 [workspace.package]
 version = "0.1.3"
 edition = "2024"
 license = "Apache-2.0"
-repository = "https://github.com/kongeskog/atlify"
+repository = "https://github.com/kongeskog/atlify-board"
 
 [workspace.dependencies]
 # Core async & utilities

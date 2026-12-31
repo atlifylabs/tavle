@@ -1,8 +1,8 @@
 import SwiftUI
-import AtlifyMobileFFI
+import AtlifyBoardMobileFFI
 
 struct TasksListView: View {
-    @EnvironmentObject private var store: AtlifyStore
+    @EnvironmentObject private var store: AtlifyBoardStore
     @Binding var channelFilter: String?
 
     @State private var statusFilter: TaskFilter = .open
@@ -136,7 +136,7 @@ struct TasksListView: View {
 }
 
 struct DirectMessagesView: View {
-    @EnvironmentObject private var store: AtlifyStore
+    @EnvironmentObject private var store: AtlifyBoardStore
     @State private var openedDmId: String?
 
     private var peerMembers: [MobileMember] {
@@ -194,7 +194,7 @@ struct DirectMessagesView: View {
 }
 
 struct DmChatView: View {
-    @EnvironmentObject private var store: AtlifyStore
+    @EnvironmentObject private var store: AtlifyBoardStore
     let dmBoardId: String
     let label: String
     @State private var draft = ""
@@ -233,7 +233,7 @@ struct DmChatView: View {
 }
 
 struct InboxListView: View {
-    @EnvironmentObject private var store: AtlifyStore
+    @EnvironmentObject private var store: AtlifyBoardStore
 
     var body: some View {
         NavigationStack {
@@ -279,7 +279,7 @@ struct InboxListView: View {
 }
 
 struct SettingsView: View {
-    @EnvironmentObject private var store: AtlifyStore
+    @EnvironmentObject private var store: AtlifyBoardStore
     @State private var inviteTicket: String?
     @State private var joinTicket = ""
 
@@ -345,7 +345,7 @@ struct SettingsView: View {
                 }
 
                 Section("Join Another Workspace") {
-                    TextField("Paste at1_... invite ticket", text: $joinTicket)
+                    TextField("Paste ab1_... invite ticket", text: $joinTicket)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Button("Join Ticket") {

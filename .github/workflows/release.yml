@@ -57,15 +57,15 @@ jobs:
           BUILD_LINUX=false
 
           if [ "$PLAT" = "all" ] || [ "$PLAT" = "macos" ]; then
-            if ! has_asset "atlify-${VER}-macos-arm64.dmg" || ! has_asset "atlify-${VER}-macos-arm64.tar.gz"; then
+            if ! has_asset "atlify-board-${VER}-macos-arm64.dmg" || ! has_asset "atlify-board-${VER}-macos-arm64.tar.gz"; then
               BUILD_MACOS=true
             fi
           fi
           if [ "$PLAT" = "all" ] || [ "$PLAT" = "windows" ]; then
-            has_asset "atlify-${VER}-windows-x86_64.zip" || BUILD_WINDOWS=true
+            has_asset "atlify-board-${VER}-windows-x86_64.zip" || BUILD_WINDOWS=true
           fi
           if [ "$PLAT" = "all" ] || [ "$PLAT" = "linux" ]; then
-            has_asset "atlify-${VER}-linux-x86_64.tar.gz" || BUILD_LINUX=true
+            has_asset "atlify-board-${VER}-linux-x86_64.tar.gz" || BUILD_LINUX=true
           fi
 
           echo "build_macos=${BUILD_MACOS}" >> "$GITHUB_OUTPUT"
@@ -90,7 +90,7 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Build Atlify.app, DMG, and CLI archive (arm64)
+      - name: Build atlify-board.app, DMG, and CLI archive (arm64)
         env:
           VER: ${{ needs.meta.outputs.ver }}
         run: ./scripts/bundle-macos.sh "$VER" aarch64-apple-darwin
@@ -98,10 +98,10 @@ jobs:
       - name: Upload macOS release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: atlify-macos
+          name: atlify-board-macos
           path: |
-            dist/atlify-*-macos-arm64.dmg
-            dist/atlify-*-macos-arm64.tar.gz
+            dist/atlify-board-*-macos-arm64.dmg
+            dist/atlify-board-*-macos-arm64.tar.gz
 
   windows:
     name: Windows (x86_64)
@@ -125,16 +125,16 @@ jobs:
           VER: ${{ needs.meta.outputs.ver }}
         run: |
           cargo build --release --bins
-          $stage = "dist\atlify-$($env:VER)-windows-x86_64"
+          $stage = "dist\atlify-board-$($env:VER)-windows-x86_64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item target\release\atlify.exe, target\release\atlify-ui.exe, target\release\atlify-daemon.exe, README.md, LICENSE "$stage\"
-          Compress-Archive -Path $stage -DestinationPath "dist\atlify-$($env:VER)-windows-x86_64.zip" -Force
+          Copy-Item target\release\atlify-board.exe, target\release\atlify-board-ui.exe, target\release\atlify-board-daemon.exe, README.md, LICENSE "$stage\"
+          Compress-Archive -Path $stage -DestinationPath "dist\atlify-board-$($env:VER)-windows-x86_64.zip" -Force
 
       - name: Upload Windows release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: atlify-windows
-          path: dist/atlify-*-windows-x86_64.zip
+          name: atlify-board-windows
+          path: dist/atlify-board-*-windows-x86_64.zip
 
   linux:
     name: Linux (x86_64)
@@ -167,16 +167,16 @@ jobs:
           VER: ${{ needs.meta.outputs.ver }}
         run: |
           cargo build --release --bins
-          STAGE="dist/atlify-${VER}-linux-x86_64"
+          STAGE="dist/atlify-board-${VER}-linux-x86_64"
           mkdir -p "$STAGE"
-          cp target/release/atlify target/release/atlify-ui target/release/atlify-daemon README.md LICENSE "$STAGE/"
-          tar -C dist -czf "dist/atlify-${VER}-linux-x86_64.tar.gz" "atlify-${VER}-linux-x86_64"
+          cp target/release/atlify-board target/release/atlify-board-ui target/release/atlify-board-daemon README.md LICENSE "$STAGE/"
+          tar -C dist -czf "dist/atlify-board-${VER}-linux-x86_64.tar.gz" "atlify-board-${VER}-linux-x86_64"
 
       - name: Upload Linux release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: atlify-linux
-          path: dist/atlify-*-linux-x86_64.tar.gz
+          name: atlify-board-linux
+          path: dist/atlify-board-*-linux-x86_64.tar.gz
 
   publish:
     name: Publish GitHub Release
@@ -193,7 +193,7 @@ jobs:
       - name: Generate signed manifest, checksums, and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          ATLIFY_RELEASE_SIGNING_KEY: ${{ secrets.ATLIFY_RELEASE_SIGNING_KEY }}
+          ATLIFY_BOARD_RELEASE_SIGNING_KEY: ${{ secrets.ATLIFY_BOARD_RELEASE_SIGNING_KEY || secrets.ATLIFY_RELEASE_SIGNING_KEY }}
           TAG: ${{ needs.meta.outputs.tag }}
           VER: ${{ needs.meta.outputs.ver }}
           REPO: ${{ github.repository }}
@@ -206,10 +206,10 @@ jobs:
           # archives so manifest.json, manifest.json.sig, and SHA256SUMS.txt include all platforms.
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             for existing_asset in \
-              "atlify-${VER}-macos-arm64.dmg" \
-              "atlify-${VER}-macos-arm64.tar.gz" \
-              "atlify-${VER}-linux-x86_64.tar.gz" \
-              "atlify-${VER}-windows-x86_64.zip"; do
+              "atlify-board-${VER}-macos-arm64.dmg" \
+              "atlify-board-${VER}-macos-arm64.tar.gz" \
+              "atlify-board-${VER}-linux-x86_64.tar.gz" \
+              "atlify-board-${VER}-windows-x86_64.zip"; do
               if [ ! -f "$existing_asset" ]; then
                 gh release download "$TAG" --repo "$REPO" --pattern "$existing_asset" 2>/dev/null || true
               fi
@@ -228,10 +228,10 @@ jobs:
           base_url = f"https://github.com/{repo}/releases/download/{tag}"
 
           specs = [
-              ("macos-arm64-dmg", f"atlify-{ver}-macos-arm64.dmg", "macos-dmg"),
-              ("macos-arm64-tar", f"atlify-{ver}-macos-arm64.tar.gz", "tar.gz"),
-              ("linux-x86_64",    f"atlify-{ver}-linux-x86_64.tar.gz", "tar.gz"),
-              ("windows-x86_64",  f"atlify-{ver}-windows-x86_64.zip", "zip"),
+              ("macos-arm64-dmg", f"atlify-board-{ver}-macos-arm64.dmg", "macos-dmg"),
+              ("macos-arm64-tar", f"atlify-board-{ver}-macos-arm64.tar.gz", "tar.gz"),
+              ("linux-x86_64",    f"atlify-board-{ver}-linux-x86_64.tar.gz", "tar.gz"),
+              ("windows-x86_64",  f"atlify-board-{ver}-windows-x86_64.zip", "zip"),
           ]
           assets = {}
           for key, filename, kind in specs:
@@ -261,21 +261,21 @@ jobs:
           print(json.dumps(manifest, indent=2))
           PY
 
-          # Sign manifest.json with Ed25519 release signing key using the just-built Linux atlify CLI
-          if [ -n "${ATLIFY_RELEASE_SIGNING_KEY:-}" ] && [ -f "atlify-${VER}-linux-x86_64.tar.gz" ]; then
+          # Sign manifest.json with Ed25519 release signing key using the just-built Linux atlify-board CLI
+          if [ -n "${ATLIFY_BOARD_RELEASE_SIGNING_KEY:-}" ] && [ -f "atlify-board-${VER}-linux-x86_64.tar.gz" ]; then
             TMP_BIN="$(mktemp -d)"
-            tar -xzf "atlify-${VER}-linux-x86_64.tar.gz" -C "$TMP_BIN"
-            "${TMP_BIN}/atlify-${VER}-linux-x86_64/atlify" update sign \
+            tar -xzf "atlify-board-${VER}-linux-x86_64.tar.gz" -C "$TMP_BIN"
+            "${TMP_BIN}/atlify-board-${VER}-linux-x86_64/atlify-board" update sign \
               --manifest manifest.json \
               --out manifest.json.sig
             rm -rf "$TMP_BIN"
           fi
 
-          sha256sum atlify-* > SHA256SUMS.txt
+          sha256sum atlify-board-* > SHA256SUMS.txt
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" * --repo "$REPO" --clobber
           else
             gh release create "$TAG" * --repo "$REPO" \
-              --title "Atlify ${VER}" \
+              --title "atlify-board ${VER}" \
               --generate-notes
           fi

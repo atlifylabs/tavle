@@ -1,0 +1,32 @@
+[package]
+name = "atlify-board-network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Iroh QUIC endpoint, gossip pubsub, and content-addressed blob networking for atlify-board"
+
+[dependencies]
+atlify-board-identity = { path = "../atlify-board-identity" }
+atlify-board-protocol = { path = "../atlify-board-protocol" }
+tokio.workspace = true
+futures-util.workspace = true
+n0-future.workspace = true
+n0-error.workspace = true
+bytes.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ciborium.workspace = true
+blake3.workspace = true
+hex.workspace = true
+tracing.workspace = true
+iroh.workspace = true
+iroh-gossip.workspace = true
+iroh-blobs.workspace = true
+url.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

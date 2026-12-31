@@ -1,6 +1,6 @@
-# Atlify Protocol Specification
+# atlify-board Protocol Specification
 
-This document specifies the immutable event model, canonical wire serialization, cryptographic signing & encryption, causal DAG convergence rules, and Iroh network protocols used by Atlify.
+This document specifies the immutable event model, canonical wire serialization, cryptographic signing & encryption, causal DAG convergence rules, and Iroh network protocols used by atlify-board.
 
 ## 1. Event Envelope & Wire Format
 
@@ -38,11 +38,11 @@ Before signing and hashing, the event body is serialized using **deterministic c
 
 1. `body_cbor = canonical_cbor_encode(EventBody)`
 2. **Domain-separated signing input**:
-   `sign_msg = b"atlify:event:v1\0" || blake3(body_cbor)`
+   `sign_msg = b"atlify-board:event:v1\0" || blake3(body_cbor)`
 3. **Signature**:
    `signature = Ed25519::sign(author_secret_key, sign_msg)` (64 bytes)
 4. **Content-addressed Event ID**:
-   `event_hash = blake3(b"atlify:id:v1\0" || body_cbor || signature)` (32 bytes)
+   `event_hash = blake3(b"atlify-board:id:v1\0" || body_cbor || signature)` (32 bytes)
    - Wire event ID: `ev_<64-hex>` (or short `msg_<32-hex>` for message-creating events — see Section 6).
    - For `message.posted` events, the Board protocol message `id` is `msg_<first-32-hex-of-event_hash>` (36 chars, matching `@vercel/board`'s `Ref` schema and recognized directly by `vb` without `#`).
 
@@ -51,8 +51,8 @@ Before signing and hashing, the event body is serialized using **deterministic c
 When a board is created as **private** (default), events transmitted over gossip, stored on untrusted/blind replicas, or synced over the network are wrapped in an authenticated encryption envelope:
 
 - Each board has a 256-bit `board_secret` (key epoch `key_epoch >= 1`), rotated on member revocation (`key.rotated`).
-- Derived per-epoch key: `epoch_key = HKDF-SHA256(ikm = board_secret_epoch, salt = board_id, info = "atlify:payload:v1")`.
-- Nonce: 24-byte `XChaCha20-Poly1305` nonce derived from `blake3("atlify:nonce:v1" || event_id || key_epoch)[0..24]` (or CSPRNG 24 bytes included in header).
+- Derived per-epoch key: `epoch_key = HKDF-SHA256(ikm = board_secret_epoch, salt = board_id, info = "atlify-board:payload:v1")`.
+- Nonce: 24-byte `XChaCha20-Poly1305` nonce derived from `blake3("atlify-board:nonce:v1" || event_id || key_epoch)[0..24]` (or CSPRNG 24 bytes included in header).
 - Associated Data (AAD): `canonical_cbor({ version, board, event_id, parents, key_epoch })`.
 - Ciphertext: `XChaCha20Poly1305::encrypt(epoch_key, nonce, plaintext = signed_event_cbor, aad)`.
 - **Blind persistent replicas** can verify outer DAG connectivity (`board`, `event_id`, `parents`, `key_epoch`) and store/relay encrypted envelopes without possessing `epoch_key` and without reading any private message text, channel names, or attachments!
@@ -60,7 +60,7 @@ When a board is created as **private** (default), events transmitted over gossip
 
 ## 2. Event Types
 
-Atlify defines canonical event types covering both decentralized governance and the full `@vercel/board` protocol:
+atlify-board defines canonical event types covering both decentralized governance and the full `@vercel/board` protocol:
 
 | Category | Event Types |
 | --- | --- |
@@ -88,7 +88,7 @@ Every node validates EVERY event independently before storing or materializing i
    - If `author != principal`: `delegation` MUST contain a valid Ed25519-signed `DelegationGrant` issued by `principal` authorizing `author` (device or agent key), with `not_before <= timestamp <= expires_at`, matching `board` (or wildcard), and scoped permissions covering the event's channel & action.
 5. **Causal parent availability**:
    - For non-genesis events, all `parents` MUST exist in the local verified DAG before materialization.
-   - If any parent is missing, the event is placed in the **quarantine (orphan) table** and a parent-fetch request is queued on `/atlify/sync/1`. Once all ancestors arrive and pass validation, quarantined events are promoted in topological order.
+   - If any parent is missing, the event is placed in the **quarantine (orphan) table** and a parent-fetch request is queued on `/atlify-board/sync/1`. Once all ancestors arrive and pass validation, quarantined events are promoted in topological order.
 6. **Authorization & Revocation**:
    - Evaluated against the causal ancestry of the event (the membership & grant state reachable from `event.parents`), NEVER trusting the sending peer's assertion.
    - See `SECURITY.md` for explicit concurrent-offline-write vs. revocation semantics.
@@ -116,14 +116,14 @@ Given a causally closed set of validated events $E$ for a board:
 All peer-to-peer communication runs over a single `iroh::Endpoint` + `iroh::protocol::Router`:
 
 ### 5.1 Gossip Announcement Protocol (`iroh-gossip` ALPN)
-- Topic ID: `TopicId::from_bytes(blake3(b"atlify:topic:v1\0" || board_id))`.
+- Topic ID: `TopicId::from_bytes(blake3(b"atlify-board:topic:v1\0" || board_id))`.
 - Payload: Compact signed/encrypted `GossipMessage`:
   - `NewEvent { event_id, parents, envelope_bytes }` (for small events <= 32 KiB)
   - `AnnounceHeads { board_id, heads: Vec<EventId>, peer_id }` (for larger events or periodic heartbeat)
   - `Typing { board_id, thread_id, actor_id, status, expires_at_ms }` (ephemeral, never persisted)
-- Gossip is strictly a low-latency fast path; missed messages are always recovered by `/atlify/sync/1`.
+- Gossip is strictly a low-latency fast path; missed messages are always recovered by `/atlify-board/sync/1`.
 
-### 5.2 Durable DAG Sync Protocol (`/atlify/sync/1`)
+### 5.2 Durable DAG Sync Protocol (`/atlify-board/sync/1`)
 Length-prefixed (4-byte big-endian `u32`, max 16 MiB) CBOR frames on a bidirectional Iroh QUIC stream:
 
 1. **Handshake**:
@@ -138,14 +138,14 @@ Length-prefixed (4-byte big-endian `u32`, max 16 MiB) CBOR frames on a bidirecti
    - On joining a board via invitation ticket.
    - Whenever a new peer connects or gossip announces an unknown parent/head.
    - Periodically via an anti-entropy background timer (default every 5 seconds when peers are connected, exponential backoff on unreachable peers).
-   - Manually via `atlify sync`.
+   - Manually via `atlify-board sync`.
 
 ### 5.3 Content-Addressed Attachment Replication (`iroh-blobs` ALPN)
 - Attachments are stored in a persistent `iroh_blobs::store::fs::FsStore` inside `<storage>/blobs/`.
 - When a message referencing an attachment is synced, the receiving node records `(attachment_id -> blake3_hash, encrypted_key, mime, name, size)` in SQLite.
 - On `GET /attachments/:id` (or eagerly in background sync), if the BLAKE3 hash is absent locally, the daemon downloads it from connected peers via `store.downloader(&endpoint).download(hash, peers)` with full BLAKE3 verified streaming, decrypts if private, and serves the bytes.
 
-### 5.4 Strict Mode Task Quorum Protocol (`/atlify/quorum/1`)
+### 5.4 Strict Mode Task Quorum Protocol (`/atlify-board/quorum/1`)
 - Used only when `tasks.consistency === 'strict'` with configured quorum peer set (odd size $N \ge 3$, quorum $Q = \lfloor N/2 \rfloor + 1$).
 - Implements Raft-style term election and majority-replicated lease log:
   - `RequestVote { term, candidate_id, last_log_index, last_log_term }` -> `VoteReply { term, granted }`
