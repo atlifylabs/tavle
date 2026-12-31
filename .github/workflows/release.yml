@@ -3,20 +3,20 @@ name: Release
 on:
   push:
     tags:
-      - "v*"
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish or attach artifacts to (e.g. v0.1.0)"
+        description: 'Release tag to publish or attach artifacts to (e.g. v0.2.0)'
         required: true
       platforms:
-        description: "Which platforms to build (all, macos, linux, windows)"
+        description: 'Which platforms to build (all, macos, linux, windows)'
         required: false
-        default: "all"
+        default: 'all'
       rollout_percent:
-        description: "Staged rollout percentage (0-100) written into manifest.json"
+        description: 'Staged rollout percentage (0-100) written into manifest.json'
         required: false
-        default: "100"
+        default: '100'
 
 permissions:
   contents: write
@@ -40,6 +40,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $TAG" >&2
+            exit 1
+          fi
           VER="${TAG#v}"
           PLAT="${{ inputs.platforms || 'all' }}"
           EVENT="${{ github.event_name }}"
@@ -57,15 +61,15 @@ jobs:
           BUILD_LINUX=false
 
           if [ "$PLAT" = "all" ] || [ "$PLAT" = "macos" ]; then
-            if ! has_asset "atlify-board-${VER}-macos-arm64.dmg" || ! has_asset "atlify-board-${VER}-macos-arm64.tar.gz"; then
+            if ! has_asset "tavle-${VER}-macos-arm64.dmg" || ! has_asset "tavle-${VER}-macos-arm64.tar.gz"; then
               BUILD_MACOS=true
             fi
           fi
           if [ "$PLAT" = "all" ] || [ "$PLAT" = "windows" ]; then
-            has_asset "atlify-board-${VER}-windows-x86_64.zip" || BUILD_WINDOWS=true
+            has_asset "tavle-${VER}-windows-x86_64.zip" || BUILD_WINDOWS=true
           fi
           if [ "$PLAT" = "all" ] || [ "$PLAT" = "linux" ]; then
-            has_asset "atlify-board-${VER}-linux-x86_64.tar.gz" || BUILD_LINUX=true
+            has_asset "tavle-${VER}-linux-x86_64.tar.gz" || BUILD_LINUX=true
           fi
 
           echo "build_macos=${BUILD_MACOS}" >> "$GITHUB_OUTPUT"
@@ -73,35 +77,34 @@ jobs:
           echo "build_linux=${BUILD_LINUX}" >> "$GITHUB_OUTPUT"
 
   macos:
-    name: macOS Apple Silicon (M-series, arm64)
+    name: macOS Apple Silicon (arm64)
     needs: meta
     if: needs.meta.outputs.build_macos == 'true'
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
 
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2
 
-      - name: Build atlify-board.app, DMG, and CLI archive (arm64)
+      - name: Build Tavle.app, DMG, and CLI archive (arm64)
         env:
+          ATLIFY_RELAY_TOKEN: ${{ secrets.ATLIFY_RELAY_TOKEN }}
           VER: ${{ needs.meta.outputs.ver }}
         run: ./scripts/bundle-macos.sh "$VER" aarch64-apple-darwin
 
-      - name: Upload macOS release artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: atlify-board-macos
+          name: tavle-macos
           path: |
-            dist/atlify-board-*-macos-arm64.dmg
-            dist/atlify-board-*-macos-arm64.tar.gz
+            dist/tavle-*-macos-arm64.dmg
+            dist/tavle-*-macos-arm64.tar.gz
 
   windows:
     name: Windows (x86_64)
@@ -110,31 +113,31 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2
 
       - name: Build and package Windows release
         shell: pwsh
         env:
+          ATLIFY_RELAY_TOKEN: ${{ secrets.ATLIFY_RELAY_TOKEN }}
           VER: ${{ needs.meta.outputs.ver }}
         run: |
-          cargo build --release --bins
-          $stage = "dist\atlify-board-$($env:VER)-windows-x86_64"
+          $env:RUSTFLAGS = "--remap-path-prefix=$($env:USERPROFILE)=/build --remap-path-prefix=$($env:GITHUB_WORKSPACE)=/build"
+          cargo build --release --locked --bins
+          $stage = "dist\tavle-$($env:VER)-windows-x86_64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item target\release\atlify-board.exe, target\release\tavle-ui.exe, target\release\tavle-daemon.exe, README.md, LICENSE "$stage\"
-          Compress-Archive -Path $stage -DestinationPath "dist\atlify-board-$($env:VER)-windows-x86_64.zip" -Force
+          Compress-Archive -Path $stage -DestinationPath "dist\tavle-$($env:VER)-windows-x86_64.zip" -Force
 
-      - name: Upload Windows release artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: atlify-board-windows
-          path: dist/atlify-board-*-windows-x86_64.zip
+          name: tavle-windows
+          path: dist/tavle-*-windows-x86_64.zip
 
   linux:
     name: Linux (x86_64)
@@ -143,8 +146,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
 
       - name: Install Linux desktop dependencies
         run: |
@@ -156,27 +160,26 @@ jobs:
             libfontconfig1-dev \
             libfreetype-dev
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2
 
       - name: Build and package Linux release
         env:
+          ATLIFY_RELAY_TOKEN: ${{ secrets.ATLIFY_RELAY_TOKEN }}
           VER: ${{ needs.meta.outputs.ver }}
         run: |
-          cargo build --release --bins
-          STAGE="dist/atlify-board-${VER}-linux-x86_64"
+          export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=${{ github.workspace }}=/build"
+          cargo build --release --locked --bins
+          STAGE="dist/tavle-${VER}-linux-x86_64"
           mkdir -p "$STAGE"
           cp target/release/atlify-board target/release/tavle-ui target/release/tavle-daemon README.md LICENSE "$STAGE/"
-          tar -C dist -czf "dist/atlify-board-${VER}-linux-x86_64.tar.gz" "atlify-board-${VER}-linux-x86_64"
+          tar -C dist -czf "dist/tavle-${VER}-linux-x86_64.tar.gz" "tavle-${VER}-linux-x86_64"
 
-      - name: Upload Linux release artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: atlify-board-linux
-          path: dist/atlify-board-*-linux-x86_64.tar.gz
+          name: tavle-linux
+          path: dist/tavle-*-linux-x86_64.tar.gz
 
   publish:
     name: Publish GitHub Release
@@ -184,13 +187,12 @@ jobs:
     if: always() && (needs.macos.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success')
     runs-on: ubuntu-24.04
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate signed manifest, checksums, and publish GitHub Release
+      - name: Generate manifest, checksums, and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           ATLIFY_BOARD_RELEASE_SIGNING_KEY: ${{ secrets.ATLIFY_BOARD_RELEASE_SIGNING_KEY || secrets.ATLIFY_RELEASE_SIGNING_KEY }}
@@ -199,24 +201,22 @@ jobs:
           REPO: ${{ github.repository }}
           ROLLOUT_PERCENT: ${{ inputs.rollout_percent || '100' }}
         run: |
+          set -euo pipefail
           cd release-assets
           rm -f SHA256SUMS.txt manifest.json manifest.json.sig
 
-          # When rebuilding a subset of platforms via workflow_dispatch, pull existing release
-          # archives so manifest.json, manifest.json.sig, and SHA256SUMS.txt include all platforms.
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             for existing_asset in \
-              "atlify-board-${VER}-macos-arm64.dmg" \
-              "atlify-board-${VER}-macos-arm64.tar.gz" \
-              "atlify-board-${VER}-linux-x86_64.tar.gz" \
-              "atlify-board-${VER}-windows-x86_64.zip"; do
+              "tavle-${VER}-macos-arm64.dmg" \
+              "tavle-${VER}-macos-arm64.tar.gz" \
+              "tavle-${VER}-linux-x86_64.tar.gz" \
+              "tavle-${VER}-windows-x86_64.zip"; do
               if [ ! -f "$existing_asset" ]; then
                 gh release download "$TAG" --repo "$REPO" --pattern "$existing_asset" 2>/dev/null || true
               fi
             done
           fi
 
-          # Generate release manifest.json for automatic silent updates
           python3 - <<'PY' > manifest.json
           import datetime, hashlib, json, os
 
@@ -228,10 +228,10 @@ jobs:
           base_url = f"https://github.com/{repo}/releases/download/{tag}"
 
           specs = [
-              ("macos-arm64-dmg", f"atlify-board-{ver}-macos-arm64.dmg", "macos-dmg"),
-              ("macos-arm64-tar", f"atlify-board-{ver}-macos-arm64.tar.gz", "tar.gz"),
-              ("linux-x86_64",    f"atlify-board-{ver}-linux-x86_64.tar.gz", "tar.gz"),
-              ("windows-x86_64",  f"atlify-board-{ver}-windows-x86_64.zip", "zip"),
+              ("macos-arm64-dmg", f"tavle-{ver}-macos-arm64.dmg", "macos-dmg"),
+              ("macos-arm64-tar", f"tavle-{ver}-macos-arm64.tar.gz", "tar.gz"),
+              ("linux-x86_64",    f"tavle-{ver}-linux-x86_64.tar.gz", "tar.gz"),
+              ("windows-x86_64",  f"tavle-{ver}-windows-x86_64.zip", "zip"),
           ]
           assets = {}
           for key, filename, kind in specs:
@@ -261,21 +261,20 @@ jobs:
           print(json.dumps(manifest, indent=2))
           PY
 
-          # Sign manifest.json with Ed25519 release signing key using the just-built Linux atlify-board CLI
-          if [ -n "${ATLIFY_BOARD_RELEASE_SIGNING_KEY:-}" ] && [ -f "atlify-board-${VER}-linux-x86_64.tar.gz" ]; then
+          if [ -n "${ATLIFY_BOARD_RELEASE_SIGNING_KEY:-}" ] && [ -f "tavle-${VER}-linux-x86_64.tar.gz" ]; then
             TMP_BIN="$(mktemp -d)"
-            tar -xzf "atlify-board-${VER}-linux-x86_64.tar.gz" -C "$TMP_BIN"
-            "${TMP_BIN}/atlify-board-${VER}-linux-x86_64/atlify-board" update sign \
+            tar -xzf "tavle-${VER}-linux-x86_64.tar.gz" -C "$TMP_BIN"
+            "${TMP_BIN}/tavle-${VER}-linux-x86_64/atlify-board" update sign \
               --manifest manifest.json \
               --out manifest.json.sig
             rm -rf "$TMP_BIN"
           fi
 
-          sha256sum atlify-board-* > SHA256SUMS.txt
+          sha256sum tavle-* > SHA256SUMS.txt
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" * --repo "$REPO" --clobber
           else
             gh release create "$TAG" * --repo "$REPO" \
-              --title "atlify-board ${VER}" \
+              --title "Tavle ${VER}" \
               --generate-notes
           fi
