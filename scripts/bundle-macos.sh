@@ -32,6 +32,12 @@ chmod +x \
   "$APP_BUNDLE/Contents/MacOS/atlify-board" \
   "$APP_BUNDLE/Contents/MacOS/tavle-daemon"
 
+# Strip local symbols to keep the app bundle and DMG compact
+strip -x \
+  "$APP_BUNDLE/Contents/MacOS/tavle-ui" \
+  "$APP_BUNDLE/Contents/MacOS/atlify-board" \
+  "$APP_BUNDLE/Contents/MacOS/tavle-daemon" || true
+
 for bin_name in tavle-ui atlify-board tavle-daemon; do
   bin_path="$APP_BUNDLE/Contents/MacOS/${bin_name}"
   file "$bin_path" | grep -q "arm64"
@@ -82,8 +88,12 @@ codesign --verify --deep --strict "$APP_BUNDLE"
 mkdir -p "$DMG_STAGING"
 cp -R "$APP_BUNDLE" "$DMG_STAGING/"
 ln -s /Applications "$DMG_STAGING/Applications"
+# Pass explicit padded image size to avoid macOS 15 hdiutil HFS+ size underestimation.
+STAGING_MB="$(du -sm "$DMG_STAGING" | awk '{print $1}')"
+DMG_SIZE_MB="$((STAGING_MB + 80))"
 hdiutil create -volname "Tavle ${VER}" \
   -srcfolder "$DMG_STAGING" \
+  -size "${DMG_SIZE_MB}m" \
   -ov -format UDZO \
   "$DMG_PATH"
 rm -rf "$DMG_STAGING"
