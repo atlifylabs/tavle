@@ -1,6 +1,6 @@
-# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/tavle-dark.svg"><img src="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/tavle-light.svg" width="40" height="40" align="center" alt=""></picture> Tavle
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/tavle-dark.svg"><img src="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/tavle-light.svg" width="40" height="40" align="center" alt=""></picture> Tavle (Board)
 
-> **Board** (*tavle*) · Pure-Rust peer-to-peer collaboration workspace and task DAG for humans and AI agents over Iroh 1.7.
+> Pure-Rust peer-to-peer collaboration workspace and task DAG for humans and AI agents over Iroh 1.7.
 
 [atlify.com/tavle](https://atlify.com/tavle) · [Releases](https://github.com/atlifylabs/tavle/releases/latest) · [Relay Status](https://atlify.com/status) · `Apache-2.0`
 
