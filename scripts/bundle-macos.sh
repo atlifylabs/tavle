@@ -18,6 +18,7 @@ TAR_PATH="$OUT_DIR/tavle-${VER}-macos-arm64.tar.gz"
 
 echo "==> Building Tavle ${VER} for ${TARGET} (Apple Silicon)..."
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build --remap-path-prefix=$ROOT_DIR=/build"
+export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/build -ffile-prefix-map=$ROOT_DIR=/build"
 cargo build --release --locked --target "$TARGET" --bins
 
 BIN_DIR="$ROOT_DIR/target/${TARGET}/release"

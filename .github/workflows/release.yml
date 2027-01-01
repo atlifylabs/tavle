@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish or attach artifacts to (e.g. v0.2.0)'
+        description: 'Existing release tag to build (e.g. v0.3.0)'
         required: true
       platforms:
         description: 'Which platforms to build (all, macos, linux, windows)'
@@ -176,6 +176,7 @@ jobs:
           VER: ${{ needs.meta.outputs.ver }}
         run: |
           export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=${{ github.workspace }}=/build"
+          export CFLAGS="-ffile-prefix-map=$HOME=/build -ffile-prefix-map=$GITHUB_WORKSPACE=/build"
           cargo build --release --locked --bins
           STAGE="dist/tavle-${VER}-linux-x86_64"
           mkdir -p "$STAGE"
@@ -187,8 +188,8 @@ jobs:
           name: tavle-linux
           path: dist/tavle-*-linux-x86_64.tar.gz
 
-  publish:
-    name: Sign and publish Tavle
+  bundle:
+    name: Sign and stage Tavle
     needs: [meta, macos, windows, linux]
     if: >-
       needs.meta.result == 'success' && !cancelled() &&
@@ -196,7 +197,7 @@ jobs:
       (needs.macos.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success')
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     env:
       TAG: ${{ needs.meta.outputs.tag }}
       REPO: ${{ github.repository }}
@@ -207,6 +208,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
+          pattern: tavle-*
           path: release-assets
           merge-multiple: true
       - name: Install signing dependency
@@ -224,16 +226,14 @@ jobs:
           TAVLE_RELEASE_SIGNING_KEY: ${{ secrets.TAVLE_RELEASE_SIGNING_KEY }}
           ROLLOUT_PERCENT: ${{ inputs.rollout_percent || '100' }}
         run: /usr/bin/python3 -I release/manifest.py
-      - name: Publish verified artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* -R "$REPO" --clobber
-          else
-            flags=()
-            if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
-            gh release create "$TAG" release-assets/* -R "$REPO" --verify-tag \
-              --title "Tavle ${TAG#v}" --generate-notes "${flags[@]}"
-          fi
+
+      # Publish the reviewed bundle from the maintainer account. Actions has no release write access.
+      - name: Stage files for maintainer publication
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
