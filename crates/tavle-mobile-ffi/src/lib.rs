@@ -9,13 +9,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use boltffi::{data, error, export};
 use tavle_core::{
     BoardEngine, BoardSnapshot, CoreError, NodeConfig, PostInput, ReplyInput, TaskCreateInput,
     classify_role_from_can, describe_agent_capabilities, display_actor, effective_task_state,
     is_actor_revoked, is_dm_board_id, revoked_member_pubkeys,
 };
 use tavle_storage::fold::{FoldedActor, FoldedAttachment, FoldedFeedEvent, FoldedMessage};
-use boltffi::{data, error, export};
 
 boltffi::scaffolding!();
 

@@ -556,12 +556,12 @@ pub async fn run_quorum_command(
 mod tests {
     use super::*;
     use crate::sync::{SyncProtocolHandler, sync_board_with_peer};
-    use tavle_identity::{BoardKeyEpoch, IdentityKeypair, InviteTicket};
-    use tavle_network::{NetworkConfig, NetworkNode};
-    use tavle_protocol::{HlcClock, SignedEvent, WireEnvelope};
     use iroh::SecretKey;
     use serde_json::json;
     use std::collections::BTreeMap;
+    use tavle_identity::{BoardKeyEpoch, IdentityKeypair, InviteTicket};
+    use tavle_network::{NetworkConfig, NetworkNode};
+    use tavle_protocol::{HlcClock, SignedEvent, WireEnvelope};
     use tokio::sync::broadcast;
 
     #[tokio::test]

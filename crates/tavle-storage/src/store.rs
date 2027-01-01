@@ -8,9 +8,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 use tavle_identity::{BoardKeyEpoch, IdentityKeypair, SealedBoardKey, open_sealed_key};
-use tavle_protocol::{
-    EventError, RevocationPolicy, SignedEvent, StoredGrantRule, WireEnvelope,
-};
+use tavle_protocol::{EventError, RevocationPolicy, SignedEvent, StoredGrantRule, WireEnvelope};
 
 use crate::fold::{
     FoldedActor, FoldedAttachment, FoldedChannel, FoldedFeedEvent, FoldedMessage, FoldedSchema,
@@ -2172,10 +2170,10 @@ fn flush_materialized_conn(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tavle_identity::{BoardKeyEpoch, IdentityKeypair, InviteTicket};
-    use tavle_protocol::{HlcClock, SignedEvent, WireEnvelope};
     use serde_json::json;
     use std::collections::BTreeMap;
+    use tavle_identity::{BoardKeyEpoch, IdentityKeypair, InviteTicket};
+    use tavle_protocol::{HlcClock, SignedEvent, WireEnvelope};
 
     #[test]
     fn out_of_order_duplicates_late_cursor_and_deterministic_convergence() {

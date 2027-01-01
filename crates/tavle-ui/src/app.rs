@@ -679,8 +679,7 @@ impl AtlifyBoardApp {
             return;
         }
         let rt = self.rt.clone();
-        let (tx, mut rx) =
-            tokio::sync::mpsc::unbounded_channel::<tavle_updater::StagedUpdate>();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<tavle_updater::StagedUpdate>();
         rt.spawn(async move {
             tokio::time::sleep(Duration::from_secs(15)).await;
             let mut interval = tokio::time::interval(Duration::from_secs(4 * 3600));
@@ -7299,9 +7298,7 @@ impl AtlifyBoardApp {
                         role: pol.role.clone(),
                         paused: pol.paused,
                         can: Some(pol.can.clone()),
-                        summary: tavle_core::describe_agent_capabilities(
-                            &pol.can, pol.paused,
-                        ),
+                        summary: tavle_core::describe_agent_capabilities(&pol.can, pol.paused),
                         has_pinned_policy: true,
                     };
                 }
@@ -9222,8 +9219,7 @@ impl AtlifyBoardApp {
                                         assignees.push(Some(h.to_string()));
                                     }
                                 }
-                                let revoked_pks =
-                                    tavle_core::revoked_member_pubkeys(&snap.members);
+                                let revoked_pks = tavle_core::revoked_member_pubkeys(&snap.members);
                                 for a in &snap.actors {
                                     if a.id.ends_with("+agy")
                                         || a.via.is_none()
@@ -10391,9 +10387,9 @@ impl Render for AtlifyBoardApp {
 mod tests {
     use std::sync::Arc;
 
-    use tavle_core::{BoardEngine, NodeConfig, PostInput, TaskCreateInput};
     use gpui_kit::component::Root;
     use gpui_kit::{AppContext as _, TestAppContext};
+    use tavle_core::{BoardEngine, NodeConfig, PostInput, TaskCreateInput};
 
     use super::{ActiveView, AtlifyBoardApp};
     use crate::backend::UiBackend;
@@ -10654,25 +10650,23 @@ mod tests {
 
                 // Verify @mention name-clash disambiguation when two peers host the same agent name
                 if let Some(ref mut snap_mut) = app.snapshot {
-                    snap_mut
-                        .actors
-                        .push(tavle_storage::fold::FoldedActor {
-                            id: "atlify-board:user:bobpk+agy/architect".into(),
-                            kind: "agent".into(),
-                            handle: "bob/agy/architect".into(),
-                            name: "agy/architect".into(),
-                            avatar: None,
-                            via: Some(serde_json::json!({
-                                "id": "atlify-board:user:bobpk",
-                                "name": "bob",
-                                "handle": "bob",
-                            })),
-                            platform: None,
-                            person: None,
-                            host: false,
-                            verified: true,
-                            delegation_can: None,
-                        });
+                    snap_mut.actors.push(tavle_storage::fold::FoldedActor {
+                        id: "atlify-board:user:bobpk+agy/architect".into(),
+                        kind: "agent".into(),
+                        handle: "bob/agy/architect".into(),
+                        name: "agy/architect".into(),
+                        avatar: None,
+                        via: Some(serde_json::json!({
+                            "id": "atlify-board:user:bobpk",
+                            "name": "bob",
+                            "handle": "bob",
+                        })),
+                        platform: None,
+                        person: None,
+                        host: false,
+                        verified: true,
+                        delegation_can: None,
+                    });
                 }
                 app.composer_input.update(cx, |s, cx| {
                     s.set_value("ping @arch".to_string(), window, cx);

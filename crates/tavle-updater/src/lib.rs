@@ -145,10 +145,7 @@ pub struct UpdateCheck {
 
 fn http_client() -> Result<reqwest::Client> {
     reqwest::Client::builder()
-        .user_agent(format!(
-            "tavle-updater/{}",
-            env!("CARGO_PKG_VERSION")
-        ))
+        .user_agent(format!("tavle-updater/{}", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(120))
         .build()

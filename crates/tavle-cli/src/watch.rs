@@ -10,9 +10,7 @@ use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
 
-use tavle_core::{
-    BoardEngine, DirectMessageSummary, NodeClient, ThreadDetail, display_actor,
-};
+use tavle_core::{BoardEngine, DirectMessageSummary, NodeClient, ThreadDetail, display_actor};
 use tavle_storage::fold::{FoldedActor, FoldedFeedEvent};
 
 use crate::BackendHandle;

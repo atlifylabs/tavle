@@ -44,14 +44,10 @@ impl CoreError {
     pub fn status_code(&self) -> StatusCode {
         match self {
             CoreError::NotFound(_)
-            | CoreError::Storage(tavle_storage::StorageError::NotFound(_)) => {
-                StatusCode::NOT_FOUND
-            }
+            | CoreError::Storage(tavle_storage::StorageError::NotFound(_)) => StatusCode::NOT_FOUND,
             CoreError::Forbidden(_) => StatusCode::FORBIDDEN,
             CoreError::Conflict(_)
-            | CoreError::Storage(tavle_storage::StorageError::Conflict(_)) => {
-                StatusCode::CONFLICT
-            }
+            | CoreError::Storage(tavle_storage::StorageError::Conflict(_)) => StatusCode::CONFLICT,
             CoreError::BadRequest(_)
             | CoreError::Storage(tavle_storage::StorageError::BadRequest(_))
             | CoreError::Protocol(_) => StatusCode::BAD_REQUEST,

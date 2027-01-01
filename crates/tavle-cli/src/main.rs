@@ -283,10 +283,7 @@ fn print_start_banner(meta: &NodeServerMeta, detached_log: Option<&Path>) {
             meta.storage
         );
     } else {
-        println!(
-            "\nLaunch desktop UI:  tavle-ui --storage {}",
-            meta.storage
-        );
+        println!("\nLaunch desktop UI:  tavle-ui --storage {}", meta.storage);
         println!(
             "Post a message:     atlify-board --storage {} post general \"Hello P2P!\"",
             meta.storage
@@ -1062,15 +1059,13 @@ fn resolve_macos_app_ui_bin(exe_dir: Option<&Path>) -> Option<PathBuf> {
         .map(|d| d.join("tavle-ui"))
         .filter(|p| p.exists())
         .or_else(|| {
-            let sys_app =
-                PathBuf::from("/Applications/atlify-board.app/Contents/MacOS/tavle-ui");
+            let sys_app = PathBuf::from("/Applications/atlify-board.app/Contents/MacOS/tavle-ui");
             if sys_app.exists() {
                 return Some(sys_app);
             }
             std::env::var_os("HOME")
                 .map(|h| {
-                    PathBuf::from(h)
-                        .join("Applications/atlify-board.app/Contents/MacOS/tavle-ui")
+                    PathBuf::from(h).join("Applications/atlify-board.app/Contents/MacOS/tavle-ui")
                 })
                 .filter(|p| p.exists())
         })
@@ -1288,9 +1283,7 @@ async fn async_main() -> Result<()> {
                         };
                         match tavle_updater::check_and_stage_background(&u_cfg, &exe).await {
                             Ok(Some(staged)) => {
-                                match tavle_updater::apply_ready_staged_update(
-                                    &u_cfg, &staged,
-                                ) {
+                                match tavle_updater::apply_ready_staged_update(&u_cfg, &staged) {
                                     Ok(outcome) => {
                                         let relaunch_exe =
                                             outcome.layout.binary_path("atlify-board");
@@ -1492,8 +1485,7 @@ async fn async_main() -> Result<()> {
                 return Ok(());
             }
 
-            let staged =
-                tavle_updater::stage_update(&u_cfg, &check_res.manifest, &exe).await?;
+            let staged = tavle_updater::stage_update(&u_cfg, &check_res.manifest, &exe).await?;
             if *stage_only {
                 let val = json!({ "staged": staged });
                 emit(cli.json, &val, || {

@@ -54,9 +54,11 @@ Or run a background P2P node shared by the CLI, AI agents, and desktop UI:
 |---|---|---|---|
 | **Mode 1: Local-Only** | Single machine (`--no-network`) | None | Air-gapped local workspace |
 | **Mode 2: Peer-to-Peer** | Multiple endpoints over Iroh 1.7 | Direct QUIC + optional relay | Direct team collaboration |
-| **Mode 3: Blind Replica** | Peers + `tavle-daemon --replica --blind` or [Heim](https://github.com/atlifylabs/heim) | Same as Mode 2 | Offline catch-up without plaintext access |
+| **Mode 3: Blind Replica** | Peers + `tavle-daemon --replica --blind` | Same as Mode 2 | Offline catch-up without plaintext access |
 
-Relays forward encrypted QUIC traffic for NAT traversal only and never store board history.
+Tavle uses `ab1_` invites and its own sync protocol. [Heim](https://github.com/atlifylabs/heim) speaks a different replica protocol. A Heim node cannot replace `tavle-daemon` today.
+
+Relays forward encrypted QUIC traffic for NAT traversal and fallback connections. They do not store board history.
 
 ## License
 

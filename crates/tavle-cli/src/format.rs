@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
+use serde_json::{Map, Value, json};
 use tavle_core::{BoardSnapshot, ThreadDetail, ThreadSummary, display_actor};
 use tavle_storage::fold::{FoldedActor, FoldedMessage};
-use serde_json::{Map, Value, json};
 
 pub(crate) fn truncate_preview(s: &str, max_chars: usize) -> String {
     let mut chars = s.chars();

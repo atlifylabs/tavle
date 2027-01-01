@@ -4,7 +4,6 @@ pub mod error;
 pub mod http;
 pub mod types;
 
-pub use tavle_identity::DelegationKind;
 pub use client::NodeClient;
 pub use engine::{
     BoardEngine, dm_board_id_for_agent, dm_board_id_for_peers, is_dm_board_id, normalize_channel,
@@ -12,6 +11,7 @@ pub use engine::{
 };
 pub use error::{CoreError, CoreResult};
 pub use http::{RunningHttpServer, build_router, serve_node};
+pub use tavle_identity::DelegationKind;
 pub use types::*;
 
 #[cfg(test)]
