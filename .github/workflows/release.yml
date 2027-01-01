@@ -19,7 +19,7 @@ on:
         default: '100'
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -38,14 +38,17 @@ jobs:
       - id: tag
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag || github.ref_name }}
+          INPUT_PLAT: ${{ inputs.platforms || 'all' }}
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+          TAG="$INPUT_TAG"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid release tag: $TAG" >&2
             exit 1
           fi
           VER="${TAG#v}"
-          PLAT="${{ inputs.platforms || 'all' }}"
+          PLAT="$INPUT_PLAT"
+          case "$PLAT" in all|macos|windows|linux) ;; *) exit 1 ;; esac
           EVENT="${{ github.event_name }}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "ver=${VER}" >> "$GITHUB_OUTPUT"
@@ -85,7 +88,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.meta.outputs.tag }}
+          ref: refs/tags/${{ needs.meta.outputs.tag }}
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -115,7 +119,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.meta.outputs.tag }}
+          ref: refs/tags/${{ needs.meta.outputs.tag }}
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -148,7 +153,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.meta.outputs.tag }}
+          ref: refs/tags/${{ needs.meta.outputs.tag }}
+          persist-credentials: false
 
       - name: Install Linux desktop dependencies
         run: |
@@ -182,99 +188,52 @@ jobs:
           path: dist/tavle-*-linux-x86_64.tar.gz
 
   publish:
-    name: Publish GitHub Release
+    name: Sign and publish Tavle
     needs: [meta, macos, windows, linux]
-    if: always() && (needs.macos.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success')
+    if: >-
+      needs.meta.result == 'success' && !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      (needs.macos.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+      REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.meta.outputs.tag }}
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
-
-      - name: Generate manifest, checksums, and publish GitHub Release
+      - name: Install signing dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-cryptography
+      - name: Fetch signed metadata for unchanged platforms
+        if: needs.macos.result == 'skipped' || needs.windows.result == 'skipped' || needs.linux.result == 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
-          ATLIFY_BOARD_RELEASE_SIGNING_KEY: ${{ secrets.ATLIFY_BOARD_RELEASE_SIGNING_KEY || secrets.ATLIFY_RELEASE_SIGNING_KEY }}
-          TAG: ${{ needs.meta.outputs.tag }}
-          VER: ${{ needs.meta.outputs.ver }}
-          REPO: ${{ github.repository }}
+        run: |
+          gh release download "$TAG" -R "$REPO" -D prior -p manifest.json -p manifest.json.sig
+      - name: Sign and verify against the public key embedded in Tavle
+        env:
+          TAVLE_RELEASE_SIGNING_KEY: ${{ secrets.TAVLE_RELEASE_SIGNING_KEY }}
           ROLLOUT_PERCENT: ${{ inputs.rollout_percent || '100' }}
+        run: /usr/bin/python3 -I release/manifest.py
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cd release-assets
-          rm -f SHA256SUMS.txt manifest.json manifest.json.sig
-
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            for existing_asset in \
-              "tavle-${VER}-macos-arm64.dmg" \
-              "tavle-${VER}-macos-arm64.tar.gz" \
-              "tavle-${VER}-linux-x86_64.tar.gz" \
-              "tavle-${VER}-windows-x86_64.zip"; do
-              if [ ! -f "$existing_asset" ]; then
-                gh release download "$TAG" --repo "$REPO" --pattern "$existing_asset" 2>/dev/null || true
-              fi
-            done
-          fi
-
-          python3 - <<'PY' > manifest.json
-          import datetime, hashlib, json, os
-
-          ver = os.environ["VER"]
-          tag = os.environ["TAG"]
-          repo = os.environ["REPO"]
-          rollout = max(0, min(100, int(os.environ.get("ROLLOUT_PERCENT", "100"))))
-          channel = "beta" if "-" in ver else "stable"
-          base_url = f"https://github.com/{repo}/releases/download/{tag}"
-
-          specs = [
-              ("macos-arm64-dmg", f"tavle-{ver}-macos-arm64.dmg", "macos-dmg"),
-              ("macos-arm64-tar", f"tavle-{ver}-macos-arm64.tar.gz", "tar.gz"),
-              ("linux-x86_64",    f"tavle-{ver}-linux-x86_64.tar.gz", "tar.gz"),
-              ("windows-x86_64",  f"tavle-{ver}-windows-x86_64.zip", "zip"),
-          ]
-          assets = {}
-          for key, filename, kind in specs:
-              if not os.path.isfile(filename):
-                  continue
-              h = hashlib.sha256()
-              with open(filename, "rb") as f:
-                  for chunk in iter(lambda: f.read(1 << 20), b""):
-                      h.update(chunk)
-              assets[key] = {
-                  "name": filename,
-                  "url": f"{base_url}/{filename}",
-                  "sha256": h.hexdigest(),
-                  "size": os.path.getsize(filename),
-                  "kind": kind,
-              }
-
-          manifest = {
-              "version": ver,
-              "tag": tag,
-              "channel": channel,
-              "rollout_percent": rollout,
-              "min_protocol_version": 1,
-              "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "assets": assets,
-          }
-          print(json.dumps(manifest, indent=2))
-          PY
-
-          if [ -n "${ATLIFY_BOARD_RELEASE_SIGNING_KEY:-}" ] && [ -f "tavle-${VER}-linux-x86_64.tar.gz" ]; then
-            TMP_BIN="$(mktemp -d)"
-            tar -xzf "tavle-${VER}-linux-x86_64.tar.gz" -C "$TMP_BIN"
-            "${TMP_BIN}/tavle-${VER}-linux-x86_64/atlify-board" update sign \
-              --manifest manifest.json \
-              --out manifest.json.sig
-            rm -rf "$TMP_BIN"
-          fi
-
-          sha256sum tavle-* > SHA256SUMS.txt
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" * --repo "$REPO" --clobber
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* -R "$REPO" --clobber
           else
-            gh release create "$TAG" * --repo "$REPO" \
-              --title "Tavle ${VER}" \
-              --generate-notes
+            flags=()
+            if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$TAG" release-assets/* -R "$REPO" --verify-tag \
+              --title "Tavle ${TAG#v}" --generate-notes "${flags[@]}"
           fi

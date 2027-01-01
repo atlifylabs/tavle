@@ -74,3 +74,15 @@ If you discover a security vulnerability in atlify-board, please **do not open a
 - Any suggested mitigations or patches
 
 We aim to acknowledge reports promptly and coordinate a fix before public disclosure.
+
+## Desktop update signing
+
+For builds after 0.2.0, the updater embeds [the release public key](release/manifest.pub).
+The release job signs the exact bytes of `manifest.json` under the existing Ed25519 v1 domain
+and verifies the result before publishing. Each signed asset entry contains its SHA-256 digest.
+A single-platform rebuild requires signed metadata from the same tag for all unchanged platforms.
+
+Version 0.2.0 shipped with a different public key and no `manifest.json.sig`.
+Install the first release using the new key manually from [official releases](https://github.com/atlifylabs/tavle/releases).
+Keep signature verification enabled. This change only concerns software distribution.
+Board identities, device keys, invitations and signing delegates are unchanged.

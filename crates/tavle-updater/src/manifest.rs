@@ -9,11 +9,10 @@ pub const MANIFEST_SIGNING_DOMAIN: &[u8] = b"atlify-board:release-manifest:v1\0"
 
 /// Pinned Ed25519 public key (hex) for official `atlifylabs/tavle` GitHub Releases.
 pub const DEFAULT_RELEASE_SIGNING_PUBKEY_HEX: &str =
-    "dda23466c36f1b4c508e6ddca4ec8826f15498194068009a336aefa5f6549596";
+    include_str!("../../../release/manifest.pub").trim_ascii();
 
 /// Default signed manifest URL for the latest GitHub Release.
-pub const DEFAULT_MANIFEST_URL: &str =
-    "https://github.com/atlifylabs/tavle/releases/latest/download/manifest.json";
+pub const DEFAULT_MANIFEST_URL: &str = "https://releases.atlify.com/tavle/manifest.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ReleaseAsset {
