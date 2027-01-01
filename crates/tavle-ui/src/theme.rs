@@ -158,9 +158,9 @@ pub fn apply_board_theme(
     );
     let p = BoardPalette::for_mode(dark);
     let theme = Theme::global_mut(cx);
-    theme.font_family = mono_font.clone();
+    theme.font_family = atlify_gpui::FONT_FAMILY.into();
     theme.mono_font_family = mono_font;
-    theme.font_size = px(13.0);
+    theme.font_size = px(14.0);
     theme.mono_font_size = px(13.0);
     theme.radius = px(6.0);
     theme.radius_lg = px(10.0);

@@ -21,3 +21,10 @@ pub fn storage_path(base: &std::path::Path, current: &str, previous: &str) -> st
         legacy
     }
 }
+
+/// Local-only evidence of a successful listener poll. No credentials, events or
+/// peer metadata are written here. The UI reports recency, not agent readiness.
+pub fn listener_stamp(storage: &std::path::Path, board: &str, profile: &str) -> std::path::PathBuf {
+    let key = blake3::hash(format!("{board}\0{}", profile.trim().to_ascii_lowercase()).as_bytes());
+    storage.join("listeners").join(key.to_hex().as_str())
+}

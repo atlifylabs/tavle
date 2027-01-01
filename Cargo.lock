@@ -661,6 +661,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlify-gpui"
+version = "0.1.0"
+source = "git+https://github.com/atlifylabs/sdk?tag=v0.1.0#79b2dc4a95caf01db38750600011ad74e2e40bd6"
+dependencies = [
+ "gpui-kit",
+ "log",
+]
+
+[[package]]
 name = "atomic"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9551,6 +9560,7 @@ name = "tavle-ui"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "atlify-gpui",
  "chrono",
  "clap",
  "embed-resource",

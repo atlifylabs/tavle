@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Args;
 use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
@@ -118,25 +118,59 @@ pub fn default_cursor_path(storage: &Path, board_id: &str, profile: Option<&str>
         .join(format!("{board_slug}-{actor_slug}.json"))
 }
 
-fn load_cursors(path: &Path) -> BTreeMap<String, i64> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<BTreeMap<String, i64>>(&s).ok())
-        .unwrap_or_default()
+fn load_cursors(path: &Path) -> Result<BTreeMap<String, i64>> {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).context(
+            "Invalid listener cursor. Restore it or move it aside and replay with --from-start.",
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn cursor_parent(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
+fn lock_cursor(path: &Path) -> Result<std::fs::File> {
+    std::fs::create_dir_all(cursor_parent(path))?;
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(name)?;
+    file.try_lock().context(
+        "Cursor is busy. Stop the existing listener or specify a separate --cursor-file.",
+    )?;
+    Ok(file)
 }
 
 fn save_cursors(path: &Path, cursors: &BTreeMap<String, i64>) -> Result<()> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent)?;
+    let parent = cursor_parent(path);
+    std::fs::create_dir_all(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    serde_json::to_writer_pretty(&mut tmp, cursors)?;
+    tmp.flush()?;
+    tmp.persist(path)?;
+    Ok(())
+}
+
+fn deliver(
+    out: &mut impl Write,
+    line: &str,
+    path: Option<&Path>,
+    cursors: &BTreeMap<String, i64>,
+) -> Result<()> {
+    // Favor replay over losing a mention if the downstream tool disconnects.
+    writeln!(out, "{line}")?;
+    out.flush()?;
+    if let Some(path) = path {
+        save_cursors(path, cursors)?;
     }
-    let tmp = path.with_extension("tmp");
-    let bytes = serde_json::to_vec_pretty(cursors)?;
-    if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, path).is_ok() {
-        return Ok(());
-    }
-    std::fs::write(path, bytes)?;
     Ok(())
 }
 
@@ -737,10 +771,16 @@ pub async fn run_watch(
         args.stateful
             .then(|| default_cursor_path(storage, &main_board_id, profile))
     });
-    let cursor_file_existed = cursor_path.as_ref().is_some_and(|p| p.exists());
+    let _cursor_lock = cursor_path.as_deref().map(lock_cursor).transpose()?;
+    let cursor_file_existed = cursor_path
+        .as_deref()
+        .map(Path::try_exists)
+        .transpose()?
+        .unwrap_or(false);
     let mut cursors: BTreeMap<String, i64> = cursor_path
         .as_ref()
         .map(|p| load_cursors(p))
+        .transpose()?
         .unwrap_or_default();
 
     let mut dirty = false;
@@ -773,6 +813,8 @@ pub async fn run_watch(
         BackendHandle::Local(e) => spawn_local_notifier(e.clone(), notify.clone()),
     };
 
+    let stamp = profile.map(|name| tavle_storage::listener_stamp(storage, &main_board_id, name));
+    let mut last_stamp: Option<Instant> = None;
     let mut emitted: usize = 0;
     let mut seen_task_msg_ids: HashSet<String> = HashSet::new();
     let mut consecutive_poll_errors: u32 = 0;
@@ -809,6 +851,7 @@ pub async fn run_watch(
                 Err(err) => return Err(err),
             };
             let mut cursors_dirty = false;
+            let mut backlog = false;
 
             for wb in &watched {
                 // Any DM board discovered AFTER startup starts at seq 0 so the first DM message is never missed.
@@ -824,6 +867,19 @@ pub async fn run_watch(
                     }
                     Err(err) => return Err(err),
                 };
+                if !wb.is_dm
+                    && let Some(path) = &stamp
+                    && last_stamp.is_none_or(|t| t.elapsed() >= Duration::from_secs(10))
+                {
+                    // A read-only profile can still stream without a status indicator.
+                    if let Some(parent) = path.parent()
+                        && std::fs::create_dir_all(parent).is_ok()
+                    {
+                        let _ = std::fs::write(path, b"");
+                    }
+                    last_stamp = Some(Instant::now());
+                }
+                backlog |= events.len() == 100;
                 if events.is_empty() {
                     continue;
                 }
@@ -887,11 +943,6 @@ pub async fn run_watch(
                         seen_task_msg_ids.insert(mid.clone());
                     }
 
-                    if let Some(path) = &cursor_path {
-                        save_cursors(path, &cursors)?;
-                        cursors_dirty = false;
-                    }
-
                     let actors = match &actors_cache {
                         Some(a) => a,
                         None => {
@@ -944,29 +995,34 @@ pub async fn run_watch(
 
                     let item = Value::Object(obj);
 
-                    if json_mode {
-                        println!("{}", serde_json::to_string(&item).unwrap_or_default());
+                    let line = if json_mode {
+                        serde_json::to_string(&item)?
                     } else if wb.is_dm {
-                        println!(
+                        format!(
                             "[dm:{}] #{}  {}: {}",
                             wb.dm_target.as_deref().unwrap_or(&wb.name),
                             ev.msg_id.as_deref().unwrap_or("-"),
                             display_by,
                             text
-                        );
+                        )
                     } else {
                         let ch = ev.channel.as_deref().unwrap_or("-");
                         let re_tag = re
                             .as_deref()
                             .map(|r| format!(" (re #{r})"))
                             .unwrap_or_default();
-                        println!(
+                        format!(
                             "[{reason}] #{}  #{ch}{re_tag}  {display_by}: {text}",
                             ev.msg_id.as_deref().unwrap_or("-")
-                        );
-                    }
-                    let _ = std::io::stdout().flush();
-
+                        )
+                    };
+                    deliver(
+                        &mut std::io::stdout().lock(),
+                        &line,
+                        cursor_path.as_deref(),
+                        &cursors,
+                    )?;
+                    cursors_dirty = false;
                     emitted += 1;
                     if max_count.is_some_and(|limit| emitted >= limit) {
                         return Ok(());
@@ -978,6 +1034,10 @@ pub async fn run_watch(
                 save_cursors(path, &cursors)?;
             }
 
+            if backlog && deadline.is_none_or(|d| Instant::now() < d) {
+                tokio::task::yield_now().await;
+                continue;
+            }
             if let Some(dl) = deadline {
                 let now = Instant::now();
                 if now >= dl {
@@ -1295,6 +1355,28 @@ mod tests {
         map.insert("brd_1".into(), 42);
         map.insert("dm_2".into(), 7);
         save_cursors(&path, &map).unwrap();
-        assert_eq!(load_cursors(&path), map);
+        assert_eq!(load_cursors(&path).unwrap(), map);
+    }
+
+    #[test]
+    fn delivery_failure_keeps_previous_position_and_concurrent_waits_cannot_race() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("checkpoint");
+        let lock = lock_cursor(&path).unwrap();
+        assert!(lock_cursor(&path).is_err());
+        let old = BTreeMap::from([("board".to_string(), 5)]);
+        let new = BTreeMap::from([("board".to_string(), 6)]);
+        save_cursors(&path, &old).unwrap();
+        let mut full: &mut [u8] = &mut [];
+        assert!(deliver(&mut full, "ping", Some(&path), &new).is_err());
+        assert_eq!(load_cursors(&path).unwrap(), old);
+        let mut output = Vec::new();
+        deliver(&mut output, "ping", Some(&path), &new).unwrap();
+        assert_eq!(output, b"ping\n");
+        assert_eq!(load_cursors(&path).unwrap(), new);
+        drop(lock);
+        assert!(lock_cursor(&path).is_ok());
+        std::fs::write(&path, "{").unwrap();
+        assert!(load_cursors(&path).is_err());
     }
 }

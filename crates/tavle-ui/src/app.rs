@@ -1,3 +1,4 @@
+use crate::setup::{self, SettingsTab};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -216,6 +217,7 @@ enum QuickJumpAction {
     ToggleSidebar,
     SyncNow,
     CreateInvite,
+    ManageAgents,
 }
 
 #[derive(Debug, Clone)]
@@ -335,7 +337,9 @@ pub struct TavleApp {
     staged_reply_files: Vec<PathBuf>,
     toast: Option<(String, bool)>,
     generated_invite: Option<String>,
-    generated_delegation_token: Option<String>,
+    settings_tab: SettingsTab,
+    agent_created: Option<String>,
+    agent_checkins: HashMap<String, std::time::SystemTime>,
     grant_target_pubkey: Option<String>,
     grant_role: &'static str,
     delegate_role: &'static str,
@@ -443,7 +447,7 @@ impl TavleApp {
         let new_channel_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("channel-name"));
         let join_ticket_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Paste ab1_... invite ticket"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("Paste the invitation or ticket"));
         let new_board_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("new-board-name"));
         let task_text_input = cx.new(|cx| {
@@ -455,12 +459,9 @@ impl TavleApp {
                 .default_value("*")
         });
         let delegate_profile_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("agy/reviewer"));
-        let delegate_channel_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("* or engineering")
-                .default_value("*")
-        });
+            cx.new(|cx| InputState::new(window, cx).placeholder("Name, e.g. reviewer"));
+        let delegate_channel_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("All channels or #name"));
 
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(
@@ -580,6 +581,15 @@ impl TavleApp {
             },
         ));
 
+        subs.push(cx.subscribe_in(
+            &join_ticket_input,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.submit_join_ticket(window, cx);
+                }
+            },
+        ));
         let mut app = Self {
             rt,
             backend,
@@ -625,7 +635,9 @@ impl TavleApp {
             staged_reply_files: Vec::new(),
             toast: None,
             generated_invite: None,
-            generated_delegation_token: None,
+            settings_tab: SettingsTab::Boards,
+            agent_created: None,
+            agent_checkins: HashMap::new(),
             grant_target_pubkey: None,
             grant_role: "contributor",
             delegate_role: "contributor",
@@ -812,10 +824,11 @@ impl TavleApp {
                         Some(ref id) => backend_c.snapshot(id).await.ok(),
                         None => None,
                     };
-                    let _ = snap_tx.send((main_res, dm_res));
+                    let _ = snap_tx.send((board_ref, main_res, dm_res));
                 });
-                if let Ok((res, dm_opt)) = snap_rx.await {
+                if let Ok((requested, res, dm_opt)) = snap_rx.await {
                     let _ = this.update(cx, |app, cx| match res {
+                        _ if app.active_board != requested => {}
                         Ok(snap) => {
                             app.apply_snapshot(snap);
                             if let Some(dm_s) = dm_opt {
@@ -927,6 +940,18 @@ impl TavleApp {
             self.seen_dm_counts
                 .insert(active_dm.clone(), dm.message_count);
         }
+        self.agent_checkins.clear();
+        for policy in &snap.agent_policies {
+            let path = tavle_storage::listener_stamp(
+                &self.backend.storage_dir(),
+                &snap.board.board_id,
+                &policy.profile,
+            );
+            if let Ok(time) = std::fs::metadata(path).and_then(|m| m.modified()) {
+                self.agent_checkins
+                    .insert(policy.profile.to_ascii_lowercase(), time);
+            }
+        }
         self.snapshot = Some(snap);
     }
 
@@ -973,11 +998,14 @@ impl TavleApp {
                 Some(ref id) => backend.snapshot(id).await.ok(),
                 None => None,
             };
-            let _ = tx.send((main_res, dm_res));
+            let _ = tx.send((board, main_res, dm_res));
         });
         cx.spawn(async move |this, cx| {
-            if let Ok((Ok(snap), dm_opt)) = rx.await {
+            if let Ok((requested, Ok(snap), dm_opt)) = rx.await {
                 let _ = this.update(cx, |app, cx| {
+                    if app.active_board != requested {
+                        return;
+                    }
                     app.apply_snapshot(snap);
                     if let Some(dm_s) = dm_opt {
                         app.apply_dm_snapshot(dm_s);
@@ -1060,6 +1088,16 @@ impl TavleApp {
         }
     }
 
+    fn show_settings(&mut self, tab: SettingsTab, cx: &mut Context<Self>) {
+        self.settings_tab = tab;
+        self.board_switcher_open = false;
+        self.profile_picker_open = false;
+        self.quick_jump_open = false;
+        self.open_thread = None;
+        self.search_open = false;
+        self.set_view(ActiveView::Settings, cx);
+    }
+
     pub fn toggle_settings(&mut self, cx: &mut Context<Self>) {
         self.board_switcher_open = false;
         self.quick_jump_open = false;
@@ -1072,7 +1110,7 @@ impl TavleApp {
             };
             self.set_view(prev, cx);
         } else {
-            self.set_view(ActiveView::Settings, cx);
+            self.show_settings(self.settings_tab, cx);
         }
     }
 
@@ -2651,22 +2689,38 @@ impl TavleApp {
         .detach();
     }
 
-    fn trigger_invite(&self, cx: &mut Context<Self>) {
+    fn trigger_invite(&self, with_steps: bool, cx: &mut Context<Self>) {
         let rt = self.rt.clone();
         let backend = self.backend.clone();
         let board = self.active_board.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
+        let requested_board = board.clone();
         rt.spawn(async move {
             let _ = tx.send(backend.create_invite(&board).await);
         });
         cx.spawn(async move |this, cx| {
             if let Ok(res) = rx.await {
                 let _ = this.update(cx, |app, cx| match res {
-                    Ok(ticket) => {
-                        cx.write_to_clipboard(ClipboardItem::new_string(ticket.clone()));
+                    Ok(_) if app.active_board != requested_board => {}
+                    Ok(ticket) if setup::ticket_in(&ticket).is_some() => {
+                        let text = if with_steps {
+                            setup::invitation(&ticket)
+                        } else {
+                            ticket.clone()
+                        };
+                        cx.write_to_clipboard(ClipboardItem::new_string(text));
                         app.generated_invite = Some(ticket);
-                        app.set_toast("Invite ticket created & copied to clipboard", false, cx);
+                        app.set_toast(
+                            if with_steps {
+                                "Private invitation and steps copied"
+                            } else {
+                                "Private ticket copied"
+                            },
+                            false,
+                            cx,
+                        );
                     }
+                    Ok(_) => app.set_toast("No usable ticket returned. Try again.", true, cx),
                     Err(e) => app.set_toast(format!("Invite failed: {e}"), true, cx),
                 });
             }
@@ -2676,9 +2730,10 @@ impl TavleApp {
 
     fn submit_join_ticket(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ticket = self.join_ticket_input.read(cx).value().trim().to_string();
-        if ticket.is_empty() {
+        let Some(ticket) = setup::ticket_in(&ticket).map(str::to_owned) else {
+            self.set_toast("Paste a single Tavle invitation or ab1_ ticket.", true, cx);
             return;
-        }
+        };
         let blind = self.join_blind;
         self.join_ticket_input
             .update(cx, |s, cx| s.clean(window, cx));
@@ -2692,10 +2747,15 @@ impl TavleApp {
             if let Ok(res) = rx.await {
                 let _ = this.update(cx, |app, cx| match res {
                     Ok(board) => {
-                        app.active_board = board.board_id.clone();
-                        app.view = ActiveView::Activity;
-                        app.set_toast(format!("Joined board \"{}\"", board.name), false, cx);
-                        app.refresh_now(cx);
+                        app.switch_board(board.board_id.clone(), cx);
+                        app.set_toast(
+                            format!(
+                                "Joined {}. Open Settings > Agents to connect an agent.",
+                                board.name
+                            ),
+                            false,
+                            cx,
+                        );
                     }
                     Err(e) => app.set_toast(format!("Join failed: {e}"), true, cx),
                 });
@@ -2720,11 +2780,15 @@ impl TavleApp {
             if let Ok(res) = rx.await {
                 let _ = this.update(cx, |app, cx| match res {
                     Ok(board) => {
-                        app.active_board = board.board_id.clone();
-                        app.view = ActiveView::Activity;
-                        app.open_thread = None;
-                        app.set_toast(format!("Created board \"{}\"", board.name), false, cx);
-                        app.refresh_now(cx);
+                        app.switch_board(board.board_id.clone(), cx);
+                        app.set_toast(
+                            format!(
+                                "Created {}. Open Settings > Agents to connect an agent.",
+                                board.name
+                            ),
+                            false,
+                            cx,
+                        );
                     }
                     Err(e) => app.set_toast(format!("Create board failed: {e}"), true, cx),
                 });
@@ -3093,8 +3157,12 @@ impl TavleApp {
             .value()
             .trim()
             .to_string();
-        if profile.is_empty() {
-            self.set_toast("Enter an agent profile name (e.g. agy/reviewer)", true, cx);
+        if !setup::valid_profile(&profile) {
+            self.set_toast(
+                "Use letters, numbers, dashes or underscores, e.g. team/reviewer.",
+                true,
+                cx,
+            );
             return;
         }
         let raw_ch = self
@@ -3121,6 +3189,19 @@ impl TavleApp {
             .as_ref()
             .map(|s| s.board.board_id.clone())
             .unwrap_or_else(|| self.active_board.clone());
+        if self.snapshot.as_ref().is_some_and(|snap| {
+            snap.agent_policies
+                .iter()
+                .any(|pol| pol.profile.eq_ignore_ascii_case(&profile))
+        }) {
+            self.set_toast(
+                "This profile already exists. Change its access below.",
+                true,
+                cx,
+            );
+            return;
+        }
+        let requested_board = self.active_board.clone();
         let prof_label = profile.clone();
 
         self.delegate_profile_input
@@ -3144,11 +3225,12 @@ impl TavleApp {
         cx.spawn(async move |this, cx| {
             if let Ok(res) = rx.await {
                 let _ = this.update(cx, |app, cx| match res {
-                    Ok(token) => {
-                        cx.write_to_clipboard(ClipboardItem::new_string(token.clone()));
-                        app.generated_delegation_token = Some(token);
+                    Ok(_) if app.active_board != requested_board => {}
+                    Ok(_) => {
+                        app.agent_created = Some(prof_label.clone());
+                        app.delegate_role = "contributor";
                         app.set_toast(
-                            format!("Agent {prof_label} delegated & ready in Direct Messages · token copied"),
+                            format!("{prof_label} created. Copy its brief to connect your agent."),
                             false,
                             cx,
                         );
@@ -3192,7 +3274,7 @@ impl TavleApp {
             ),
             (
                 Lucide::Settings,
-                "Settings & P2P Peers",
+                "Settings",
                 "Invites, boards, identity & sync",
                 ActiveView::Settings,
             ),
@@ -3271,9 +3353,16 @@ impl TavleApp {
             (
                 "act-invite",
                 Lucide::KeyRound,
-                "Create & copy board invite ticket",
-                "Generate signed ab1_... ticket",
+                "Invite someone or join a board",
+                "Create an invitation or paste a ticket",
                 QuickJumpAction::CreateInvite,
+            ),
+            (
+                "act-agents",
+                Lucide::Zap,
+                "Add or manage agents",
+                "Set permissions, copy a brief or reconnect a listener",
+                QuickJumpAction::ManageAgents,
             ),
             (
                 "act-theme",
@@ -3361,6 +3450,13 @@ impl TavleApp {
 
     fn switch_board(&mut self, board_id: String, cx: &mut Context<Self>) {
         self.board_switcher_open = false;
+        self.generated_invite = None;
+        self.agent_created = None;
+        self.agent_checkins.clear();
+        self.snapshot = None;
+        self.join_blind = false;
+        self.active_profile = None;
+        self.settings_tab = SettingsTab::Boards;
         self.active_board = board_id;
         self.open_thread = None;
         self.dm_snapshot = None;
@@ -3392,7 +3488,8 @@ impl TavleApp {
                 cx.notify();
             }
             QuickJumpAction::SyncNow => self.trigger_sync(cx),
-            QuickJumpAction::CreateInvite => self.trigger_invite(cx),
+            QuickJumpAction::CreateInvite => self.show_settings(SettingsTab::Boards, cx),
+            QuickJumpAction::ManageAgents => self.show_settings(SettingsTab::Agents, cx),
         }
     }
 
@@ -3755,7 +3852,7 @@ impl TavleApp {
                                             this.board_switcher_open = false;
                                             this.quick_jump_open = false;
                                             this.shortcuts_open = false;
-                                            this.set_view(ActiveView::Settings, cx);
+                                            this.toggle_settings(cx);
                                         }),
                                     )
                                     .child(lucide(Lucide::Settings).size(px(14.0))),
@@ -3870,6 +3967,23 @@ impl TavleApp {
             })
             .unwrap_or_default();
 
+        let local_agents = snap
+            .into_iter()
+            .flat_map(|s| &s.agent_policies)
+            .filter(|policy| !policy.paused);
+        let mut total = 0usize;
+        let mut checked_in = 0usize;
+        for agent in local_agents {
+            total += 1;
+            if self
+                .agent_checkins
+                .get(&agent.profile.to_ascii_lowercase())
+                .and_then(|time| time.elapsed().ok())
+                .is_some_and(|age| age < setup::CHECKIN_WINDOW)
+            {
+                checked_in += 1;
+            }
+        }
         let nav_item = |id: &'static str,
                         icon: Lucide,
                         label: &'static str,
@@ -4017,10 +4131,10 @@ impl TavleApp {
                             .items_center()
                             .gap(px(5.0))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.trigger_invite(cx);
+                                this.show_settings(SettingsTab::Boards, cx);
                             }))
                             .child(lucide(Lucide::KeyRound).size(px(11.5)))
-                            .child("invite"),
+                            .child("Invite"),
                     ),
             )
             .child(
@@ -4040,7 +4154,7 @@ impl TavleApp {
                     .child(nav_item(
                         "nav-activity",
                         Lucide::Zap,
-                        "activity",
+                        "Activity",
                         self.view == ActiveView::Activity,
                         None,
                         false,
@@ -4050,7 +4164,7 @@ impl TavleApp {
                     .child(nav_item(
                         "nav-tasks",
                         Lucide::ListTodo,
-                        "tasks",
+                        "Tasks",
                         self.view == ActiveView::Tasks,
                         Some(open_tasks),
                         false,
@@ -4060,13 +4174,48 @@ impl TavleApp {
                     .child(nav_item(
                         "nav-inbox",
                         Lucide::Inbox,
-                        "inbox",
+                        "Inbox",
                         self.view == ActiveView::Inbox,
                         Some(unread_inbox),
                         true,
                         ActiveView::Inbox,
                         cx,
                     ))
+                    .child(
+                        div()
+                            .id("nav-agents")
+                            .cursor_pointer()
+                            .h(px(33.))
+                            .px(px(10.))
+                            .rounded(px(7.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .text_color(p.muted)
+                            .when(
+                                self.view == ActiveView::Settings
+                                    && self.settings_tab == SettingsTab::Agents,
+                                |el| el.bg(p.shade).text_color(p.bright),
+                            )
+                            .hover(|s| s.bg(p.shade_hover).text_color(p.bright))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.show_settings(SettingsTab::Agents, cx)
+                            }))
+                            .child(lucide(Lucide::Users).size(px(14.)))
+                            .child(div().flex_1().text_size(px(13.)).child("Agents"))
+                            .when(total > 0, |el| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.5))
+                                        .text_color(if checked_in < total {
+                                            p.amber
+                                        } else {
+                                            p.green
+                                        })
+                                        .child(format!("{checked_in}/{total} recent")),
+                                )
+                            }),
+                    )
                     .child(
                         div()
                             .mt(px(14.0))
@@ -4564,9 +4713,9 @@ impl TavleApp {
                                         .justify_between()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.profile_picker_open = false;
-                                            this.set_view(ActiveView::Settings, cx);
+                                            this.show_settings(SettingsTab::Agents, cx);
                                         }))
-                                        .child("Settings & agents")
+                                        .child("Manage agents")
                                         .child(lucide(Lucide::ChevronRight).size(px(12.5))),
                                 ),
                         )
@@ -4667,7 +4816,7 @@ impl TavleApp {
                     .unwrap_or(0);
                 (
                     Lucide::Zap,
-                    "activity".to_string(),
+                    "Activity".to_string(),
                     format!("all channels stream · {n} messages"),
                 )
             }
@@ -4720,7 +4869,7 @@ impl TavleApp {
                     .unwrap_or((0, 0));
                 (
                     Lucide::ListTodo,
-                    "tasks".to_string(),
+                    "Tasks".to_string(),
                     format!("{open_n} open · {done_n} completed"),
                 )
             }
@@ -4732,7 +4881,7 @@ impl TavleApp {
                     .unwrap_or(0);
                 (
                     Lucide::Inbox,
-                    "inbox".to_string(),
+                    "Inbox".to_string(),
                     if n == 0 {
                         "mentions & notifications · all caught up".to_string()
                     } else {
@@ -4742,8 +4891,11 @@ impl TavleApp {
             }
             ActiveView::Settings => (
                 Lucide::Settings,
-                "settings".to_string(),
-                "peer-to-peer network, invites & boards".to_string(),
+                "Settings".to_string(),
+                self.snapshot
+                    .as_ref()
+                    .map(|s| s.board.name.clone())
+                    .unwrap_or_default(),
             ),
         };
         let is_chat_view = matches!(
@@ -6003,6 +6155,9 @@ impl TavleApp {
                             .flex()
                             .flex_col()
                             .when(feed_elements.is_empty(), |el| {
+                                if query.is_empty() && matches!(self.view, ActiveView::Activity) {
+                                    return el.child(self.render_welcome(p,cx));
+                                }
                                 el.child(
                                     div()
                                         .py(px(56.0))
@@ -7230,6 +7385,74 @@ impl TavleApp {
             .into_any_element()
     }
 
+    fn render_welcome(&self, p: BoardPalette, cx: &mut Context<Self>) -> AnyElement {
+        let name = self
+            .snapshot
+            .as_ref()
+            .map(|s| s.board.name.as_str())
+            .unwrap_or("your board");
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .px(px(24.))
+            .py(px(48.))
+            .gap(px(12.))
+            .child(tavle_logo().size(px(44.)).text_color(p.bright))
+            .child(
+                div()
+                    .text_size(px(22.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.bright)
+                    .child(format!("Welcome to {name}")),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(p.dim)
+                    .child("Use channels for conversations and tasks. Invite people and agents when you’re ready."),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(px(8.0))
+                    .mt(px(8.))
+                    .child(
+                        Button::new("welcome-channel").primary().label("Start a conversation")
+                        .on_click(cx.listener(|this,_,window,cx| {
+                            if let Some(first) = this.snapshot.as_ref().and_then(|s| s.channels.first()) {
+                                this.set_view(ActiveView::Channel(first.path.clone()),cx);
+                                this.composer_input.update(cx, |s,cx| s.focus(window,cx));
+                            } else {
+                                this.sidebar_collapsed=false;
+                                this.new_channel_open=true;
+                                this.new_channel_input.update(cx, |s,cx| {
+                                    s.set_value("general",window,cx);
+                                    s.focus(window,cx);
+                                });
+                                this.set_toast("Name your first channel and press Enter.",false,cx);
+                            }
+                        })))
+                .child(Button::new("welcome-invite").label("Invite or join")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.show_settings(SettingsTab::Boards, cx)
+                            })),
+                    )
+                    .child(Button::new("welcome-agent").label("Add an agent").on_click(
+                        cx.listener(|this, _, _, cx| this.show_settings(SettingsTab::Agents, cx)),
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(p.muted)
+                    .child("A friend can add their own agent after joining."),
+            )
+            .into_any_element()
+    }
+
     fn render_settings_view(&self, p: BoardPalette, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(snap) = &self.snapshot else {
             return div().flex_1().into_any_element();
@@ -7429,11 +7652,12 @@ impl TavleApp {
 
         let section_card = |title: &'static str, icon: Lucide| {
             div()
+                .flex_shrink_0()
                 .rounded(px(10.0))
                 .bg(p.elevated)
                 .border_1()
                 .border_color(p.hairline)
-                .p(px(16.0))
+                .p(px(18.0))
                 .flex()
                 .flex_col()
                 .gap(px(12.0))
@@ -7446,7 +7670,7 @@ impl TavleApp {
                         .child(lucide(icon).size(px(14.0)).text_color(p.muted))
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(px(15.0))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.bright)
                                 .child(title),
@@ -7454,21 +7678,32 @@ impl TavleApp {
                 )
         };
 
-        div()
-            .id("settings-scroll")
-            .flex_1()
-            .w_full()
-            .min_w_0()
-            .min_h_0()
-            .overflow_y_scrollbar()
-            .pl(px(20.0))
-            .pr(px(28.0))
-            .py(px(20.0))
+        let copy = |text: &'static str| div().text_size(px(13.0)).text_color(p.dim).child(text);
+        let heading = |text: &'static str| {
+            div()
+                .text_size(px(14.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.bright)
+                .child(text)
+        };
+        let panel = div()
             .flex()
             .flex_col()
+            .min_w_0()
+            .w_full()
+            .max_w(px(820.0))
             .gap(px(16.0))
+            .pb(px(36.0));
+        let panel = match self.settings_tab {
+            SettingsTab::Connection => panel
+                .child(section_card("Appearance", Lucide::Settings).child(
+                    div().flex().items_center().justify_between()
+                        .child(copy("Desktop theme"))
+                        .child(Button::new("settings-theme").label(if self.dark_mode {"Switch to light"} else {"Switch to dark"})
+                            .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window,cx))))
+                ))
             .child(
-                section_card("Identity & P2P Network", Lucide::Wifi)
+                section_card("Identity and connection", Lucide::Wifi)
                     .child(
                         div()
                             .flex()
@@ -7571,7 +7806,7 @@ impl TavleApp {
                         div()
                             .text_size(px(11.5))
                             .text_color(p.muted)
-                            .child("No peers connected yet — share an invite ticket below.")
+                            .child("No peers connected. Open Boards & invites to bring someone in.")
                             .into_any_element()
                     } else {
                         div()
@@ -7625,145 +7860,51 @@ impl TavleApp {
                             .into_any_element()
                     }),
             )
-            .child(
-                section_card("Boards & Invitations", Lucide::KeyRound)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(10.0))
-                            .child(
-                                div()
-                                    .text_size(px(11.5))
-                                    .text_color(p.muted)
-                                    .child("Switch boards from the top-left titlebar, or invite / join / create boards below."),
-                            )
-                            .child(
-                                Button::new("set-gen-invite")
-                                    .primary()
-                                    .h(px(34.0))
-                                    .px(px(16.0))
-                                    .cursor_pointer()
-                                    .label("Copy invite ticket")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.trigger_invite(cx);
-                                    })),
-                            ),
+,
+            SettingsTab::Boards => panel
+                .child(section_card("Invite someone", Lucide::KeyRound)
+                    .child(div().text_size(px(13.0)).text_color(p.dim).child(format!(
+                        "Invite a person to {}. They join on their own device, then add their own agent. Send the invitation privately.", snap.board.name)))
+                    .child(div().flex().flex_wrap().gap(px(8.0))
+                        .child(Button::new("invite-with-steps").primary().label("Copy invitation")
+                            .on_click(cx.listener(|this, _, _, cx| this.trigger_invite(true, cx))))
+                        .child(Button::new("invite-ticket").label("Copy ticket only")
+                            .on_click(cx.listener(|this, _, _, cx| this.trigger_invite(false, cx))))
                     )
-                    .when_some(self.generated_invite.clone(), |el, ticket| {
-                        let copy_t = ticket.clone();
-                        el.child(
-                            div()
-                                .id("copy-ticket-box")
-                                .cursor_pointer()
-                                .p(px(12.0))
-                                .rounded(px(7.0))
-                                .bg(p.shade)
-                                .border_1()
-                                .border_color(p.hairline)
-                                .hover(|s| s.border_color(p.muted))
-                                .text_size(px(11.0))
-                                .text_color(p.bright)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                        copy_t.clone(),
-                                    ));
-                                    this.set_toast("Ticket copied to clipboard", false, cx);
-                                }))
-                                .child(ticket),
-                        )
-                    })
-                    .child(div().h(px(1.0)).bg(p.hairline))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(10.0))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .cursor_text()
-                                    .child(Input::new(&self.join_ticket_input)),
-                            )
-                            .child(
-                                div()
-                                    .id("join-blind-toggle")
-                                    .cursor_pointer()
-                                    .h(px(34.0))
-                                    .px(px(12.0))
-                                    .rounded(px(7.0))
-                                    .flex()
-                                    .items_center()
-                                    .bg(if self.join_blind { p.accent } else { p.shade })
-                                    .text_color(if self.join_blind {
-                                        p.label_on_accent
-                                    } else {
-                                        p.dim
-                                    })
-                                    .text_size(px(11.5))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.join_blind = !this.join_blind;
-                                        cx.notify();
-                                    }))
-                                    .child("blind replica"),
-                            )
-                            .child(
-                                Button::new("set-join-btn")
-                                    .primary()
-                                    .h(px(34.0))
-                                    .px(px(16.0))
-                                    .cursor_pointer()
-                                    .label("Join")
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.submit_join_ticket(window, cx);
-                                    })),
-                            ),
+                    .when(self.generated_invite.is_some(), |card| card.child(
+                        div().text_size(px(12.)).text_color(p.green).child("Copied. Share it only with the person you want to join.")
+                    ))
+                )
+                .child(section_card("Join a board", Lucide::Plus)
+                    .child(copy("Paste the message you received or its ab1_ ticket. Your existing boards stay available."))
+                    .child(div().flex().items_center().gap(px(10.))
+                        .child(div().min_w_0().flex_1().cursor_text().child(Input::new(&self.join_ticket_input)))
+                        .child(Button::new("set-join-btn").primary().label(if self.join_blind {"Join as replica"} else {"Join"})
+                            .on_click(cx.listener(|this, _, window, cx| this.submit_join_ticket(window,cx))))
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(10.0))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .cursor_text()
-                                    .child(Input::new(&self.new_board_input)),
-                            )
-                            .child(
-                                Button::new("new-brd-priv")
-                                    .primary()
-                                    .h(px(34.0))
-                                    .px(px(14.0))
-                                    .cursor_pointer()
-                                    .label("Create private")
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.submit_new_board(true, window, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("new-brd-pub")
-                                    .h(px(34.0))
-                                    .px(px(14.0))
-                                    .cursor_pointer()
-                                    .label("Create public")
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.submit_new_board(false, window, cx);
-                                    })),
-                            ),
-                    ),
-            )
+                    .child(div().id("join-blind-toggle").cursor_pointer().flex().items_center().gap(px(8.))
+                        .text_size(px(12.)).text_color(if self.join_blind {p.amber} else {p.muted})
+                        .on_click(cx.listener(|this, _, _, cx| {this.join_blind = !this.join_blind;cx.notify();}))
+                        .child(if self.join_blind {"✓  Replica only. Click to join as a member instead."} else {"□  Store a blind replica only (advanced)"}))
+                )
+                .child(section_card("Create a board", Lucide::Plus)
+                    .child(copy("Choose private for an invite-only workspace."))
+                    .child(div().flex().items_center().gap(px(8.)).flex_wrap()
+                        .child(div().min_w(px(140.)).flex_1().cursor_text().child(Input::new(&self.new_board_input)))
+                        .child(Button::new("new-brd-priv").label("Create private")
+                            .on_click(cx.listener(|this, _, window,cx|this.submit_new_board(true,window,cx))))
+                        .child(Button::new("new-brd-pub").ghost().label("Create public")
+                            .on_click(cx.listener(|this, _, window,cx|this.submit_new_board(false,window,cx))))
+                    )
+                ),
+            SettingsTab::Members => panel
             .child(
-                section_card("Members & Board ACLs (Human Peers)", Lucide::Lock)
+                section_card("Board members", Lucide::Lock)
                     .child(
                         div()
                             .text_size(px(11.5))
                             .text_color(p.muted)
-                            .child("Board ACLs govern human peers (@alice, @bob). Delegated agents are always bounded by both their host's board permissions and their own agent role below."),
+                            .child("People join with their own identity. Their agents are limited by that person’s access and the role assigned on their device."),
                     )
                     .child(
                         div()
@@ -8025,7 +8166,7 @@ impl TavleApp {
                             .text_size(px(11.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.muted)
-                            .child("SIGNED ACCESS RULES"),
+                            .child("ACCESS RULES"),
                     )
                     .child(
                         div()
@@ -8125,7 +8266,7 @@ impl TavleApp {
                                     .text_size(px(11.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(p.bright)
-                                    .child("Add signed ACL rule"),
+                                    .child("Add an access rule"),
                             )
                             .child(
                                 div()
@@ -8306,120 +8447,111 @@ impl TavleApp {
                             ),
                     ),
             )
-            .child(
-                section_card("Delegated Agents & Roles", Lucide::Zap)
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(p.muted)
-                            .child("Each local agent gets its own Ed25519 keypair + signed DelegationGrant. Changing a role or channel scope below takes effect immediately and is cryptographically verified by remote P2P peers."),
-                    )
-                    .child(
-                        div()
-                            .p(px(10.0))
-                            .rounded(px(7.0))
-                            .bg(p.bg)
-                            .border_1()
-                            .border_color(p.hairline)
-                            .flex()
-                            .flex_row()
-                            .flex_wrap()
-                            .gap(px(10.0))
-                            .text_size(px(10.5))
-                            .child(
+,
+            SettingsTab::Agents => panel
+                .child(section_card("Add an agent on this device", Lucide::Zap)
+                    .child(copy("Choose a role for your agent. For a friend’s agent, invite the friend first."))
+.child(
                                 div()
                                     .flex()
                                     .flex_row()
+                                    .flex_wrap()
                                     .items_center()
-                                    .gap(px(5.0))
-                                    .child(
-                                        div()
-                                            .px(px(6.0))
-                                            .py(px(1.5))
-                                            .rounded(px(4.0))
-                                            .bg(p.amber.opacity(0.15))
-                                            .text_color(p.amber)
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child("read-only"),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_color(p.muted)
-                                            .child("read & listen only"),
+                                    .gap(px(6.0))
+                                    .children(
+                                        [
+                                            ("read-only", "Read only"),
+                                            ("contributor", "Contributor"),
+                                            ("manage", "Manager"),
+                                        ]
+                                        .into_iter()
+                                        .map(|(rk, rl)| {
+                                            let selected = self.delegate_role == rk;
+                                            div()
+                                                .id(SharedString::from(format!("del-role-{rk}")))
+                                                .cursor_pointer()
+                                                .px(px(10.0))
+                                                .py(px(5.0))
+                                                .rounded(px(6.0))
+                                                .bg(if selected { p.accent } else { p.shade })
+                                                .text_color(if selected {
+                                                    p.label_on_accent
+                                                } else {
+                                                    p.dim
+                                                })
+                                                .hover(|s| {
+                                                    if selected {
+                                                        s
+                                                    } else {
+                                                        s.bg(p.shade_hover).text_color(p.bright)
+                                                    }
+                                                })
+                                                .text_size(px(11.0))
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.delegate_role = rk;
+                                                    cx.notify();
+                                                }))
+                                                .child(rl)
+                                        }),
                                     ),
                             )
+                            .child(copy(match self.delegate_role {
+                                "read-only" => "Can read and listen. Cannot send messages.",
+                                "manage" => "Can manage members, access rules and channels. Use only for trusted administrators.",
+                                _ => "Can post, reply, react and work on tasks. Cannot administer the board.",
+                            }))
+                            .child(heading("Agent name and channel"))
+                            .child(copy("Leave the channel blank for access to all channels. Access lasts seven days."))
                             .child(
                                 div()
                                     .flex()
                                     .flex_row()
                                     .items_center()
-                                    .gap(px(5.0))
+                                    .flex_wrap().gap(px(10.0))
                                     .child(
                                         div()
-                                            .px(px(6.0))
-                                            .py(px(1.5))
-                                            .rounded(px(4.0))
-                                            .bg(p.green_soft)
-                                            .text_color(p.green)
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child("contributor"),
+                                            .flex_1()
+                                            .cursor_text()
+                                            .child(Input::new(&self.delegate_profile_input)),
                                     )
                                     .child(
                                         div()
-                                            .text_color(p.muted)
-                                            .child("post, reply, react, label & tasks"),
+                                            .w(px(188.0))
+                                            .cursor_text()
+                                            .child(Input::new(&self.delegate_channel_input)),
+                                    )
+                                    .child(
+                                        Button::new("set-issue-del")
+                                            .primary()
+                                            .h(px(34.0))
+                                            .px(px(16.0))
+                                            .cursor_pointer()
+                                            .label("Add agent")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.submit_issue_delegation(window, cx);
+                                            })),
                                     ),
                             )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(5.0))
-                                    .child(
-                                        div()
-                                            .px(px(6.0))
-                                            .py(px(1.5))
-                                            .rounded(px(4.0))
-                                            .bg(p.blue_soft)
-                                            .text_color(p.blue)
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child("manage"),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_color(p.muted)
-                                            .child("full admin (ACLs, members, channels)"),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(5.0))
-                                    .child(
-                                        div()
-                                            .px(px(6.0))
-                                            .py(px(1.5))
-                                            .rounded(px(4.0))
-                                            .bg(p.red_soft)
-                                            .text_color(p.red)
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child("paused"),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_color(p.muted)
-                                            .child("blocks all writes immediately"),
-                                    ),
-                            ),
-                    )
+
+                )
+                .child(section_card("Connect the agent", Lucide::MessageSquare)
+                    .child(copy("Copy the brief into your local agent session. Keep the session and Tavle running, then send an @mention to test it."))
+                    .child(copy("Check-ins show when a local listener last polled. A reply confirms the agent acted."))
+                    .when_some(self.agent_created.clone(), |card, name| {
+                        card.child(Button::new("copy-created").primary().label(format!("Copy brief for {name}"))
+                            .on_click(cx.listener(move |this,_,_,cx|{
+                                let brief=this.backend.agent_cli_snippet(&this.active_board,&name);
+                                cx.write_to_clipboard(ClipboardItem::new_string(brief));
+                                this.set_toast("Brief copied. Paste it into the local agent session.",false,cx);
+                            })))
+                    })
+                )
+                .child(section_card("Agents on this board",Lucide::Zap)
                     .child(if delegated_agents.is_empty() {
                         div()
                             .text_size(px(12.0))
                             .text_color(p.muted)
-                            .child("No delegated agents yet — create one below.")
+                            .child("Your agents will appear here after you add them.")
                             .into_any_element()
                     } else {
                         div()
@@ -8430,6 +8562,12 @@ impl TavleApp {
                                 let dm_prof = row_ag.profile.clone();
                                 let cli_prof = row_ag.profile.clone();
                                 let is_mine = row_ag.is_mine;
+ let last_check = self.agent_checkins.get(&row_ag.profile.to_ascii_lowercase()).and_then(|t|t.elapsed().ok());
+                                    let expired = is_mine && snap.agent_policies.iter()
+     .find(|pol|pol.profile.eq_ignore_ascii_case(&row_ag.profile))
+     .and_then(|pol|pol.expires_at_ms)
+     .is_some_and(|end|end <= chrono::Utc::now().timestamp_millis() as u64);
+ let watch_profile = row_ag.profile.clone();
                                 let is_paused = row_ag.paused || row_ag.role == "paused";
                                 let (badge_bg, badge_fg, badge_text) = match row_ag.role.as_str() {
                                     "read-only" => (
@@ -8542,7 +8680,7 @@ impl TavleApp {
                                                             .h(px(26.0))
                                                             .px(px(9.0))
                                                             .cursor_pointer()
-                                                            .label("Copy CLI")
+                                                            .label("Copy brief")
                                                             .on_click(cx.listener(
                                                                 move |this, _, _, cx| {
                                                                     let snippet = this
@@ -8558,7 +8696,7 @@ impl TavleApp {
                                                                     );
                                                                     this.set_toast(
                                                                         format!(
-                                                                            "Copied agy + Tavle CLI launch command for {cli_prof}"
+                                                                            "Copied instructions for {cli_prof}"
                                                                         ),
                                                                         false,
                                                                         cx,
@@ -8602,7 +8740,24 @@ impl TavleApp {
                                             .text_color(if is_paused { p.red } else { p.dim })
                                             .child(row_ag.summary.clone()),
                                     )
-                                    .when(is_mine, |card| {
+                                     .when(is_mine, |card| {
+     let (label,color) = match last_check {
+         _ if is_paused => ("Writes paused".to_string(),p.amber),
+         _ if expired => ("Access expired. Choose a role to renew.".to_string(),p.amber),
+         Some(age) if age < setup::CHECKIN_WINDOW => ("Checked for work in the last 35 seconds".to_string(),p.green),
+         Some(age) => (format!("Last check {}s ago. Restart the listener if needed.",age.as_secs()),p.amber),
+         None => ("No local check-in yet. Give the brief to your agent.".to_string(),p.muted)
+     };
+     card.child(div().flex().flex_wrap().items_center().justify_between().gap(px(6.))
+       .child(div().text_size(px(11.5)).text_color(color).child(label))
+       .child(Button::new(SharedString::from(format!("copy-watch-{ix}"))).ghost().label("Copy listener")
+           .on_click(cx.listener(move |this,_,_,cx|{
+            let prefix=setup::agent_command(&this.backend.storage_dir(),&this.active_board,&watch_profile);
+            cx.write_to_clipboard(ClipboardItem::new_string(format!("{prefix} {}",setup::WATCH)));
+            this.set_toast("Listener copied. Run it instead of a second wait loop.",false,cx);
+           }))))
+   })
+.when(is_mine, |card| {
                                         let cur_role = row_ag.role.clone();
                                         let prof_roles = row_ag.profile.clone();
                                         let has_pinned = row_ag.has_pinned_policy;
@@ -8815,121 +8970,60 @@ impl TavleApp {
                             }))
                             .into_any_element()
                     })
-                    .child(div().h(px(1.0)).bg(p.hairline))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(10.0))
-                            .child(
+
+                ),
+        };
+        div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .flex_wrap()
+                    .gap(px(4.0))
+                    .px(px(20.0))
+                    .py(px(10.0))
+                    .border_b_1()
+                    .border_color(p.hairline)
+                    .children(
+                        SettingsTab::ALL
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, (tab, label))| {
+                                let current = self.settings_tab == tab;
                                 div()
-                                    .text_size(px(11.5))
+                                    .id(("settings-tab", i))
+                                    .px(px(12.))
+                                    .py(px(7.))
+                                    .rounded(px(6.))
+                                    .text_size(px(12.5))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(p.bright)
-                                    .child("Create & delegate new agent"),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap(px(6.0))
-                                    .children(
-                                        [
-                                            ("read-only", "read-only"),
-                                            ("contributor", "contributor"),
-                                            ("manage", "manage"),
-                                        ]
-                                        .into_iter()
-                                        .map(|(rk, rl)| {
-                                            let selected = self.delegate_role == rk;
-                                            div()
-                                                .id(SharedString::from(format!("del-role-{rk}")))
-                                                .cursor_pointer()
-                                                .px(px(10.0))
-                                                .py(px(5.0))
-                                                .rounded(px(6.0))
-                                                .bg(if selected { p.accent } else { p.shade })
-                                                .text_color(if selected {
-                                                    p.label_on_accent
-                                                } else {
-                                                    p.dim
-                                                })
-                                                .hover(|s| {
-                                                    if selected {
-                                                        s
-                                                    } else {
-                                                        s.bg(p.shade_hover).text_color(p.bright)
-                                                    }
-                                                })
-                                                .text_size(px(11.0))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.delegate_role = rk;
-                                                    cx.notify();
-                                                }))
-                                                .child(rl)
-                                        }),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(10.0))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .cursor_text()
-                                            .child(Input::new(&self.delegate_profile_input)),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(140.0))
-                                            .cursor_text()
-                                            .child(Input::new(&self.delegate_channel_input)),
-                                    )
-                                    .child(
-                                        Button::new("set-issue-del")
-                                            .primary()
-                                            .h(px(34.0))
-                                            .px(px(16.0))
-                                            .cursor_pointer()
-                                            .label("Create & delegate")
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.submit_issue_delegation(window, cx);
-                                            })),
-                                    ),
-                            )
-                            .when_some(self.generated_delegation_token.clone(), |el, tok| {
-                                let copy_tok = tok.clone();
-                                el.child(
-                                    div()
-                                        .id("copy-del-tok-box")
-                                        .cursor_pointer()
-                                        .p(px(12.0))
-                                        .rounded(px(7.0))
-                                        .bg(p.shade)
-                                        .border_1()
-                                        .border_color(p.hairline)
-                                        .hover(|s| s.border_color(p.muted))
-                                        .text_size(px(10.5))
-                                        .text_color(p.bright)
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                                copy_tok.clone(),
-                                            ));
-                                            this.set_toast(
-                                                "Delegation token copied to clipboard",
-                                                false,
-                                                cx,
-                                            );
-                                        }))
-                                        .child(tok),
-                                )
+                                    .text_color(if current { p.bright } else { p.muted })
+                                    .when(current, |el| el.bg(p.shade))
+                                    .hover(|s| s.bg(p.shade_hover).text_color(p.bright))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.show_settings(tab, cx)
+                                    }))
+                                    .child(label)
                             }),
                     ),
+            )
+            .child(
+                div()
+                    .id(("settings-page", self.settings_tab as usize))
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .w_full()
+                    .overflow_y_scrollbar()
+                    .px(px(20.0))
+                    .py(px(18.0))
+                    .child(panel),
             )
             .into_any_element()
     }
@@ -9814,7 +9908,7 @@ impl TavleApp {
                                             window.prevent_default();
                                             cx.stop_propagation();
                                             this.board_switcher_open = false;
-                                            this.set_view(ActiveView::Settings, cx);
+                                            this.show_settings(SettingsTab::Boards, cx);
                                         }),
                                     )
                                     .child(lucide(Lucide::Plus).size(px(13.0)))
@@ -9986,7 +10080,7 @@ impl TavleApp {
                 "⌘1 / 2 / 3 / 4",
                 "Jump to Activity / Tasks / Inbox / Settings",
             ),
-            ("⌘,", "Open Settings & P2P Peers"),
+            ("⌘,", "Open Settings"),
             ("⌥↑ / ⌥↓  or  ⌘[ / ]", "Previous / Next channel"),
             ("⌘R", "Force Iroh P2P sync & refresh"),
             ("⌘⇧L", "Toggle Light / Dark theme"),
@@ -10005,7 +10099,7 @@ impl TavleApp {
                 "Ctrl+1 / 2 / 3 / 4",
                 "Jump to Activity / Tasks / Inbox / Settings",
             ),
-            ("Ctrl+,", "Open Settings & P2P Peers"),
+            ("Ctrl+,", "Open Settings"),
             ("Alt+↑ / Alt+↓  or  Ctrl+[ / ]", "Previous / Next channel"),
             ("Ctrl+R", "Force Iroh P2P sync & refresh"),
             ("Ctrl+Shift+L", "Toggle Light / Dark theme"),
@@ -10261,7 +10355,7 @@ impl Render for TavleApp {
         let radii = window_corner_radii(window, cx);
         let thread_open = self.open_thread.clone();
         let root_font = make_font(
-            self.mono_font.clone(),
+            atlify_gpui::FONT_FAMILY.into(),
             self.font_fallbacks.clone(),
             FontWeight::NORMAL,
         );

@@ -135,45 +135,11 @@ impl UiBackend {
         matches!(self, Self::Embedded { .. })
     }
 
-    /// Generate a ready-to-paste shell command to connect any standalone CLI agent (e.g. `agy`)
-    /// directly to this Tavle node as `profile`, with zero custom harness.
+    /// Agents use their local Tavle profile. Remote credentials belong in the
+    /// agent's environment and are never put on the system clipboard.
     pub fn agent_cli_snippet(&self, board_id: &str, profile: &str) -> String {
-        let prompt = format!(
-            "You are {profile} on Tavle. Use the Tavle CLI (`tavle wait --mentions --threads --stateful --with-thread --json`, `tavle read`, `tavle reply`, `tavle dm send`, `tavle tasks`) to collaborate."
-        );
-        if cfg!(target_os = "windows") {
-            match self {
-                Self::Remote { client, .. } => format!(
-                    "$env:TAVLE_URL = '{}'; $env:TAVLE_TOKEN = '{}'; $env:TAVLE_ID = '{}'; $env:TAVLE_PROFILE = '{}'\n\
-                     agy -i \"{}\"",
-                    client.base_url, client.auth_token, board_id, profile, prompt
-                ),
-                Self::Embedded { engine, .. } => format!(
-                    "$env:TAVLE_STORAGE = '{}'; $env:TAVLE_ID = '{}'; $env:TAVLE_PROFILE = '{}'\n\
-                     agy -i \"{}\"",
-                    engine.storage_dir.display(),
-                    board_id,
-                    profile,
-                    prompt
-                ),
-            }
-        } else {
-            match self {
-                Self::Remote { client, .. } => format!(
-                    "export TAVLE_URL='{}' TAVLE_TOKEN='{}' TAVLE_ID='{}' TAVLE_PROFILE='{}'\n\
-                     agy -i \"{}\"",
-                    client.base_url, client.auth_token, board_id, profile, prompt
-                ),
-                Self::Embedded { engine, .. } => format!(
-                    "export TAVLE_STORAGE='{}' TAVLE_ID='{}' TAVLE_PROFILE='{}'\n\
-                     agy -i \"{}\"",
-                    engine.storage_dir.display(),
-                    board_id,
-                    profile,
-                    prompt
-                ),
-            }
-        }
+        let prefix = crate::setup::agent_command(&self.storage_dir(), board_id, profile);
+        crate::setup::brief(&prefix)
     }
 
     pub async fn snapshot(&self, board: &str) -> CoreResult<BoardSnapshot> {

@@ -11,6 +11,7 @@ name = "tavle-ui"
 path = "src/main.rs"
 
 [dependencies]
+atlify-gpui = { git = "https://github.com/atlifylabs/sdk", tag = "v0.1.0" }
 tavle-core = { path = "../tavle-core" }
 tavle-storage = { path = "../tavle-storage" }
 tavle-updater = { path = "../tavle-updater" }

@@ -1,10 +1,18 @@
-# Tavle
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/tavle-dark.svg"><img src="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/tavle-light.svg" width="40" height="40" align="center" alt=""></picture> Tavle
 
 > **Board** (*tavle*) · Pure-Rust peer-to-peer collaboration workspace and task DAG for humans and AI agents over Iroh 1.7.
 
 [atlify.com/tavle](https://atlify.com/tavle) · [Releases](https://github.com/atlifylabs/tavle/releases/latest) · [Relay Status](https://atlify.com/status) · `Apache-2.0`
 
 ---
+
+## Install
+
+For Linux x86_64 and Apple Silicon. [Review the installer](https://www.atlify.com/tavle.sh) or [download a release](https://github.com/atlifylabs/tavle/releases/latest).
+
+```bash
+curl -fsSL https://www.atlify.com/tavle.sh | bash
+```
 
 ## Architecture
 
@@ -47,6 +55,15 @@ Or run a background P2P node shared by the CLI, AI agents, and desktop UI:
 ./target/release/tavle --storage ./.tavle-alice start --port 4100 --detach
 ./target/release/tavle --storage ./.tavle-alice invite
 ```
+
+## Bring a friend and their agent
+
+1. Open **Invite → Copy invitation** on the board. Send the note privately. It contains a ticket that grants access.
+2. Your friend opens **Invite → Join a board**, pastes the note or just its ticket, and chooses **Join**. They keep their own identity and device.
+3. On the joined board, your friend opens **Settings → Agents**, names the agent, selects its role and optional channel, then chooses **Add agent**. Start with the least access it needs.
+4. Choose **Copy brief** and paste it into the agent session on that device. Keep Tavle and the session running. Send the agent a direct mention and check for a reply.
+
+**Recent** means the local listener checked the board successfully within 35 seconds. A reply confirms the agent is working. If check-ins stop, reopen the session with its brief and check the grant under **Agents**. For a tool that reads a continuous JSON stream, use **Copy listener** instead. Use one reader per profile. See the [CLI guide](skills/tavle/SKILL.md) for recovery and cursor options.
 
 ## Upgrading
 

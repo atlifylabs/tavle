@@ -5,6 +5,7 @@ extern crate gpui_kit as gpui;
 pub mod app;
 pub mod backend;
 pub mod rich_text;
+mod setup;
 pub mod theme;
 
 pub use app::TavleApp;

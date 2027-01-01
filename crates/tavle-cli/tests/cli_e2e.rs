@@ -981,3 +981,63 @@ fn tavle_help_storage_and_legacy_environment() {
         "current"
     );
 }
+
+#[test]
+fn agent_checkin_resumes_after_a_gap_without_replaying_the_last_mention() {
+    let dir = tempdir().unwrap();
+    let storage = dir.path().to_str().unwrap();
+    let init = run_tavle(&[
+        "--storage",
+        storage,
+        "--json",
+        "--board",
+        "journal",
+        "init",
+        "--handle",
+        "studio",
+        "--no-network",
+    ]);
+    let board = init["board"]["board_id"].as_str().unwrap_or("journal");
+    let post = |text: &str| {
+        run_tavle(&[
+            "--storage",
+            storage,
+            "--board",
+            board,
+            "--json",
+            "post",
+            "general",
+            text,
+        ])
+    };
+    let wait = || {
+        run_tavle(&[
+            "--storage",
+            storage,
+            "--board",
+            board,
+            "--as",
+            "reviewer",
+            "wait",
+            "--mentions",
+            "--threads",
+            "--dms",
+            "--stateful",
+            "--with-thread",
+            "--from-start",
+            "--timeout",
+            "3",
+            "--json",
+        ])
+    };
+    let first = post("@reviewer Check the proof");
+    let event = wait();
+    assert_eq!(event["match_reason"], "mention");
+    assert_eq!(event["msg_id"], first["message"]["msg_id"]);
+    let id = event["board_id"].as_str().unwrap();
+    assert!(tavle_storage::listener_stamp(dir.path(), id, "Reviewer").exists());
+    assert!(!tavle_storage::listener_stamp(dir.path(), id, "writer").exists());
+    post("Unrelated update");
+    let second = post("@reviewer Check the replacement");
+    assert_eq!(wait()["msg_id"], second["message"]["msg_id"]);
+}

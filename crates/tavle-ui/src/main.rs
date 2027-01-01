@@ -390,6 +390,7 @@ fn main() {
     app.run(move |cx| {
         gpui_kit::init(cx);
         load_system_fonts(cx);
+        atlify_gpui::install_theme(dark_flag, cx);
         tavle_ui::app::register_keybindings(cx);
         tavle_ui::app::install_app_menus(cx);
 

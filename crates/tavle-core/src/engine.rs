@@ -1791,7 +1791,7 @@ impl BoardEngine {
             let meta_key = agent_policy_meta_key(&scope_board, &clean);
             let serialized =
                 serde_json::to_string(&stored).map_err(|e| CoreError::Internal(e.to_string()))?;
-            let _ = self.storage.set_meta(&meta_key, &serialized);
+            self.storage.set_meta(&meta_key, &serialized)?;
             if let Some(bid) = &board_id
                 && !is_dm_board_id(bid)
             {
