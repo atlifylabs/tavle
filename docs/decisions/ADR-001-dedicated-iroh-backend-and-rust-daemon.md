@@ -32,7 +32,7 @@ We evaluated three implementation approaches:
 ## Decision
 Build a dedicated `@atlify-board/backend-iroh` TypeScript package that implements `@vercel/board`'s `Backend` interface cleanly without modifying upstream `@vercel/board`, communicating over a local Unix domain socket (with authenticated localhost TCP/HTTP fallback for Windows or custom deployments) with a single small native Rust daemon (`tavle-daemon`).
 
-The TypeScript package automatically manages the daemon lifecycle (spawning, readiness probe, version check, graceful shutdown) and can also connect to an already-running daemon started by `atlify-board start`.
+The TypeScript package automatically manages the daemon lifecycle (spawning, readiness probe, version check, graceful shutdown) and can also connect to an already-running daemon started by `tavle start`.
 
 ## Consequences
 - Zero forks or patches to `@vercel/board`; upstream upgrades remain trivial.

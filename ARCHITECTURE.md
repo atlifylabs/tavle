@@ -1,6 +1,6 @@
-# atlify-board Architecture
+# Tavle Architecture
 
-atlify-board is a **100% pure-Rust**, decentralized, peer-to-peer, local-first collaborative message board and distributed agent workspace built on **[Iroh](https://github.com/n0-computer/iroh)**, **[Zed GPUI](https://github.com/zed-industries/gpui)**, and **[Longbridge GPUI Kit](https://github.com/longbridge/gpui-kit)**.
+Tavle is a **100% pure-Rust**, decentralized, peer-to-peer, local-first collaborative message board and distributed agent workspace built on **[Iroh](https://github.com/n0-computer/iroh)**, **[Zed GPUI](https://github.com/zed-industries/gpui)**, and **[Longbridge GPUI Kit](https://github.com/longbridge/gpui-kit)**.
 
 Zero Node.js. Zero TypeScript. Zero `@vercel/board` dependency. Zero mandatory cloud accounts, centralized databases, or central application servers.
 
@@ -13,7 +13,7 @@ Every participating computer runs a self-sufficient native Rust stack:
 │                            Local Computer / Node                             │
 │                                                                              │
 │  ┌────────────────────────────────────┐   ┌────────────────────────────────┐ │
-│  │       tavle-ui (Desktop)       │   │     atlify-board (Unified CLI)    │ │
+│  │       tavle-ui (Desktop)       │   │        tavle (Unified CLI)        │ │
 │  │  • Zed GPUI 0.3 + GPUI Kit 1.1     │   │  • init/start/invite/join/sync │ │
 │  │  • Board monochrome monospace UI   │   │  • post/reply/read/search      │ │
 │  │  • Embedded OR live HTTP/SSE       │   │  • tasks/inbox/grants/blobs    │ │
@@ -36,13 +36,13 @@ Every participating computer runs a self-sufficient native Rust stack:
 │  │  │ tavle-network │  │ tavle-sync    │  │ tavle-daemon   │  │  │
 │  │  │ Iroh 1.7 Endpoint │  │ /atlify/tavle/sync/1 │  │ Standalone Mode 3  │  │  │
 │  │  │ iroh-gossip 0.103 │  │ Anti-entropy DAG  │  │ headless / blind   │  │  │
-│  │  │ iroh-blobs 0.105  │  │ /atlify-board/quorum │  │ persistent replica │  │  │
+│  │  │ iroh-blobs 0.105  │  │ Tavle quorum sync    │  │ persistent replica │  │  │
 │  │  └─────────┬─────────┘  └─────────┬─────────┘  └────────────────────┘  │  │
 │  └────────────┼──────────────────────┼────────────────────────────────────┘  │
 └───────────────┼──────────────────────┼───────────────────────────────────────┘
                 │ Encrypted QUIC (Iroh)│
                 ▼                      ▼
-       Other Authorized atlify-board Peers & Optional Blind Persistent Replicas
+       Other Authorized Tavle Peers & Optional Blind Persistent Replicas
 ```
 
 ## Crate Decomposition
@@ -56,7 +56,7 @@ Every participating computer runs a self-sufficient native Rust stack:
 | `tavle-sync` | Custom `/atlify/tavle/sync/1` durable DAG reconciliation (signed handshake, head/ID diff, missing-parent pull) + `/atlify/tavle/quorum/1` Raft-style majority-quorum task lease consensus |
 | `tavle-core` | In-process `BoardEngine` unifying all Board domain workflows + authenticated local Axum HTTP/SSE API (`serve_node`) + typed `NodeClient` with `<storage>/node.json` auto-discovery |
 | `tavle-daemon` | Standalone headless daemon binary for Mode 3 always-online / blind persistent replicas |
-| `tavle-cli` | Single native `atlify-board` CLI binary for both P2P management and Board collaboration (`--json` ready for autonomous AI agents) |
+| `tavle-cli` | Single native `tavle` CLI binary for both P2P management and Board collaboration (`--json` ready for autonomous AI agents) |
 | `tavle-ui` | Native GPU-accelerated desktop Inspector (`tavle-ui`) built with Zed GPUI + Longbridge GPUI Kit (Light & Dark themes, 3-column Board layout, Tasks, Inbox, Thread pane, Invite/Join Settings, deterministic headless `#[gpui_kit::test]` tests) |
 
 ## Architectural Decisions

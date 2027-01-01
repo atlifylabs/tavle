@@ -43,10 +43,16 @@ Launch the desktop UI directly against a local store:
 Or run a background P2P node shared by the CLI, AI agents, and desktop UI:
 
 ```bash
-./target/release/atlify-board --storage ./.tavle-alice --board engineering init --handle alice
-./target/release/atlify-board --storage ./.tavle-alice start --port 4100 --detach
-./target/release/atlify-board --storage ./.tavle-alice invite
+./target/release/tavle --storage ./.tavle-alice --board engineering init --handle alice
+./target/release/tavle --storage ./.tavle-alice start --port 4100 --detach
+./target/release/tavle --storage ./.tavle-alice invite
 ```
+
+## Upgrading
+
+Use `tavle` for new scripts. The compatibility command `atlify-board` still works and keeps its previous `env` output. Both commands accept `TAVLE_*` settings first and fall back to `ATLIFY_BOARD_*`. Release 0.2.0 archives contain the original executable, which the installers also expose as `tavle`.
+
+The desktop app, CLI and daemon reopen existing storage in place. A fresh terminal workspace defaults to `./.tavle`. Use `--storage` to select a specific directory. Existing board identities, history, `ab1_` invites and message links remain valid. New message links use `tavle://msg/`.
 
 ## Hosting Modes
 

@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# atlify-board installer for macOS (Apple Silicon / M-series) and Linux (x86_64).
+# Tavle installer for macOS (Apple Silicon / M-series) and Linux (x86_64).
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/atlifylabs/tavle/main/install.sh | bash
 #
 # Optional environment variables:
-#   ATLIFY_BOARD_VERSION   Specific tag to install (e.g. v0.1.0). Defaults to latest release.
-#   ATLIFY_BOARD_BIN_DIR   Directory for CLI binaries/symlinks (default: ~/.local/bin, or /usr/local/bin if writable).
-#   ATLIFY_BOARD_APP_DIR   macOS Applications directory (default: /Applications, falls back to ~/Applications).
-#   ATLIFY_BOARD_CLI_ONLY  Set to 1 on macOS to install only CLI binaries instead of atlify-board.app.
+#   TAVLE_VERSION   Specific tag to install (e.g. v0.1.0). Defaults to latest release.
+#   TAVLE_BIN_DIR   Directory for CLI binaries/symlinks (default: ~/.local/bin, or /usr/local/bin if writable).
+#   TAVLE_APP_DIR   macOS Applications directory (default: /Applications, falls back to ~/Applications).
+#   TAVLE_CLI_ONLY  Set to 1 on macOS to install only CLI binaries instead of Tavle.app.
 
 set -euo pipefail
 
 REPO="atlifylabs/tavle"
+TAVLE_VERSION="${TAVLE_VERSION:-${ATLIFY_BOARD_VERSION:-}}"
+TAVLE_APP_DIR="${TAVLE_APP_DIR:-${ATLIFY_BOARD_APP_DIR:-}}"
+TAVLE_BIN_DIR="${TAVLE_BIN_DIR:-${ATLIFY_BOARD_BIN_DIR:-}}"
+TAVLE_CLI_ONLY="${TAVLE_CLI_ONLY:-${ATLIFY_BOARD_CLI_ONLY:-0}}"
 TMP_DIR=""
 MOUNT_DIR=""
 
@@ -79,10 +83,10 @@ verify_checksum() {
 }
 
 resolve_version() {
-  if [ -n "${ATLIFY_BOARD_VERSION:-}" ]; then
-    case "$ATLIFY_BOARD_VERSION" in
-      v*) printf '%s\n' "$ATLIFY_BOARD_VERSION" ;;
-      *)  printf 'v%s\n' "$ATLIFY_BOARD_VERSION" ;;
+  if [ -n "${TAVLE_VERSION:-}" ]; then
+    case "$TAVLE_VERSION" in
+      v*) printf '%s\n' "$TAVLE_VERSION" ;;
+      *)  printf 'v%s\n' "$TAVLE_VERSION" ;;
     esac
     return 0
   fi
@@ -91,14 +95,14 @@ resolve_version() {
   local tag
   tag="$(curl -fsSL "$api_url" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
   if [ -z "$tag" ]; then
-    err "failed to resolve latest release tag from ${api_url} (set ATLIFY_BOARD_VERSION=v0.1.0 to override)"
+    err "failed to resolve latest release tag from ${api_url} (set TAVLE_VERSION=v0.1.0 to override)"
   fi
   printf '%s\n' "$tag"
 }
 
 choose_bin_dir() {
-  if [ -n "${ATLIFY_BOARD_BIN_DIR:-}" ]; then
-    printf '%s\n' "$ATLIFY_BOARD_BIN_DIR"
+  if [ -n "${TAVLE_BIN_DIR:-}" ]; then
+    printf '%s\n' "$TAVLE_BIN_DIR"
     return 0
   fi
   if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
@@ -109,8 +113,8 @@ choose_bin_dir() {
 }
 
 choose_macos_app_dir() {
-  if [ -n "${ATLIFY_BOARD_APP_DIR:-}" ]; then
-    printf '%s\n' "$ATLIFY_BOARD_APP_DIR"
+  if [ -n "${TAVLE_APP_DIR:-}" ]; then
+    printf '%s\n' "$TAVLE_APP_DIR"
     return 0
   fi
   if [ -d "/Applications" ] && [ -w "/Applications" ]; then
@@ -118,6 +122,18 @@ choose_macos_app_dir() {
     return 0
   fi
   printf '%s/Applications\n' "$HOME"
+}
+
+# Version 0.2.0 has the Tavle archive name but only the original CLI executable.
+install_binaries() {
+  local stage="$1" bin_dir="$2" cli="tavle"
+  if [ ! -f "$stage/$cli" ]; then cli="atlify-board"; fi
+  install -m 755 "$stage/$cli" "$bin_dir/tavle"
+  if [ -f "$stage/atlify-board" ]; then
+    install -m 755 "$stage/atlify-board" "$bin_dir/atlify-board"
+  fi
+  install -m 755 "$stage/tavle-ui" "$bin_dir/tavle-ui"
+  install -m 755 "$stage/tavle-daemon" "$bin_dir/tavle-daemon"
 }
 
 main() {
@@ -142,22 +158,20 @@ main() {
 
   case "${os}:${arch}" in
     Darwin:arm64|Darwin:aarch64)
-      if [ "${ATLIFY_BOARD_CLI_ONLY:-0}" = "1" ]; then
+      if [ "${TAVLE_CLI_ONLY:-0}" = "1" ]; then
         need_cmd tar
-        local asset="atlify-board-${ver}-macos-arm64.tar.gz"
+        local asset="tavle-${ver}-macos-arm64.tar.gz"
         say "Downloading ${asset} (${tag})..."
         curl -fL --progress-bar "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
         verify_checksum "${TMP_DIR}/${asset}" "$asset" "$sums_path"
         tar -xzf "${TMP_DIR}/${asset}" -C "$TMP_DIR"
-        local stage="${TMP_DIR}/atlify-board-${ver}-macos-arm64"
-        install -m 755 "${stage}/atlify-board" "${bin_dir}/atlify-board"
-        install -m 755 "${stage}/tavle-ui" "${bin_dir}/tavle-ui"
-        install -m 755 "${stage}/tavle-daemon" "${bin_dir}/tavle-daemon"
-        xattr -dr com.apple.quarantine "${bin_dir}/atlify-board" "${bin_dir}/tavle-ui" "${bin_dir}/tavle-daemon" >/dev/null 2>&1 || true
+        local stage="${TMP_DIR}/tavle-${ver}-macos-arm64"
+        install_binaries "$stage" "$bin_dir"
+        xattr -dr com.apple.quarantine "${bin_dir}/atlify-board" "${bin_dir}/tavle" "${bin_dir}/tavle-ui" "${bin_dir}/tavle-daemon" >/dev/null 2>&1 || true
         say "Installed CLI binaries into ${bin_dir}"
       else
         need_cmd hdiutil
-        local asset="atlify-board-${ver}-macos-arm64.dmg"
+        local asset="tavle-${ver}-macos-arm64.dmg"
         say "Downloading ${asset} (${tag})..."
         curl -fL --progress-bar "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
         verify_checksum "${TMP_DIR}/${asset}" "$asset" "$sums_path"
@@ -170,17 +184,28 @@ main() {
         local app_dir
         app_dir="$(choose_macos_app_dir)"
         mkdir -p "$app_dir"
-        local dest_app="${app_dir}/atlify-board.app"
-        rm -rf "$dest_app"
-        say "Installing atlify-board.app to ${dest_app}..."
-        ditto "${MOUNT_DIR}/atlify-board.app" "$dest_app"
+        local dest_app="${app_dir}/Tavle.app"
+        [ -x "$MOUNT_DIR/Tavle.app/Contents/MacOS/tavle-ui" ] || err "Tavle.app missing from disk image"
+        if [ -e "$dest_app" ]; then
+          local bundle_id
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dest_app/Contents/Info.plist" || true)"
+          [ "$bundle_id" = "com.atlify.tavle" ] || err "Unrecognized app at $dest_app"
+          rm -rf "$dest_app"
+        fi
+        say "Installing Tavle.app to ${dest_app}..."
+        ditto "${MOUNT_DIR}/Tavle.app" "$dest_app"
         hdiutil detach "$MOUNT_DIR" -quiet
         MOUNT_DIR=""
 
         # Clear Gatekeeper quarantine for ad-hoc signed Apple Silicon bundle
         xattr -dr com.apple.quarantine "$dest_app" >/dev/null 2>&1 || true
 
-        ln -sf "${dest_app}/Contents/MacOS/atlify-board" "${bin_dir}/atlify-board"
+        local cli_path="$dest_app/Contents/MacOS/tavle"
+        if [ ! -x "$cli_path" ]; then cli_path="$dest_app/Contents/MacOS/atlify-board"; fi
+        ln -sf "$cli_path" "$bin_dir/tavle"
+        if [ -x "$dest_app/Contents/MacOS/atlify-board" ]; then
+          ln -sf "$dest_app/Contents/MacOS/atlify-board" "$bin_dir/atlify-board"
+        fi
         ln -sf "${dest_app}/Contents/MacOS/tavle-ui" "${bin_dir}/tavle-ui"
         ln -sf "${dest_app}/Contents/MacOS/tavle-daemon" "${bin_dir}/tavle-daemon"
         say "Installed ${dest_app} and linked CLI commands in ${bin_dir}"
@@ -188,21 +213,19 @@ main() {
       ;;
 
     Darwin:*)
-      err "atlify-board prebuilt macOS releases target Apple Silicon (M-series, arm64). Detected architecture: ${arch}. Build from source with: cargo build --release --workspace"
+      err "Tavle prebuilt macOS releases target Apple Silicon (M-series, arm64). Detected architecture: ${arch}. Build from source with: cargo build --release --workspace"
       ;;
 
     Linux:x86_64|Linux:amd64)
       need_cmd tar
-      local asset="atlify-board-${ver}-linux-x86_64.tar.gz"
+      local asset="tavle-${ver}-linux-x86_64.tar.gz"
       say "Downloading ${asset} (${tag})..."
       curl -fL --progress-bar "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
       verify_checksum "${TMP_DIR}/${asset}" "$asset" "$sums_path"
       tar -xzf "${TMP_DIR}/${asset}" -C "$TMP_DIR"
-      local stage="${TMP_DIR}/atlify-board-${ver}-linux-x86_64"
-      install -m 755 "${stage}/atlify-board" "${bin_dir}/atlify-board"
-      install -m 755 "${stage}/tavle-ui" "${bin_dir}/tavle-ui"
-      install -m 755 "${stage}/tavle-daemon" "${bin_dir}/tavle-daemon"
-      say "Installed atlify-board, tavle-ui, and tavle-daemon into ${bin_dir}"
+      local stage="${TMP_DIR}/tavle-${ver}-linux-x86_64"
+      install_binaries "$stage" "$bin_dir"
+      say "Installed tavle, tavle-ui, and tavle-daemon into ${bin_dir}"
       ;;
 
     *)
@@ -221,13 +244,13 @@ main() {
   esac
 
   printf '\n'
-  say "atlify-board ${tag} installed successfully!"
-  if [ "$os" = "Darwin" ] && [ "${ATLIFY_BOARD_CLI_ONLY:-0}" != "1" ]; then
-    printf '  Launch desktop app: open -a atlify-board   (or: atlify-board ui)\n'
+  say "Tavle ${tag} installed successfully!"
+  if [ "$os" = "Darwin" ] && [ "${TAVLE_CLI_ONLY:-0}" != "1" ]; then
+    printf '  Launch desktop app: open -a Tavle   (or: tavle ui)\n'
   else
-    printf '  Launch desktop app: atlify-board ui\n'
+    printf '  Launch desktop app: tavle ui\n'
   fi
-  printf '  CLI help:           atlify-board --help\n'
+  printf '  CLI help:           tavle --help\n'
 }
 
 main "$@"

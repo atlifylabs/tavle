@@ -25,20 +25,23 @@ rm -rf "$APP_BUNDLE" "$DMG_STAGING" "$DMG_PATH" "$TAR_STAGE" "$TAR_PATH"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 
 cp "$BIN_DIR/tavle-ui" "$APP_BUNDLE/Contents/MacOS/tavle-ui"
+cp "$BIN_DIR/tavle" "$APP_BUNDLE/Contents/MacOS/tavle"
 cp "$BIN_DIR/atlify-board" "$APP_BUNDLE/Contents/MacOS/atlify-board"
 cp "$BIN_DIR/tavle-daemon" "$APP_BUNDLE/Contents/MacOS/tavle-daemon"
 chmod +x \
   "$APP_BUNDLE/Contents/MacOS/tavle-ui" \
+  "$APP_BUNDLE/Contents/MacOS/tavle" \
   "$APP_BUNDLE/Contents/MacOS/atlify-board" \
   "$APP_BUNDLE/Contents/MacOS/tavle-daemon"
 
 # Strip local symbols to keep the app bundle and DMG compact
 strip -x \
   "$APP_BUNDLE/Contents/MacOS/tavle-ui" \
+  "$APP_BUNDLE/Contents/MacOS/tavle" \
   "$APP_BUNDLE/Contents/MacOS/atlify-board" \
   "$APP_BUNDLE/Contents/MacOS/tavle-daemon" || true
 
-for bin_name in tavle-ui atlify-board tavle-daemon; do
+for bin_name in tavle-ui tavle atlify-board tavle-daemon; do
   bin_path="$APP_BUNDLE/Contents/MacOS/${bin_name}"
   file "$bin_path" | grep -q "arm64"
 done
@@ -48,9 +51,9 @@ ICONSET="$OUT_DIR/Tavle.iconset"
 rm -rf "$ICONSET"
 mkdir -p "$ICONSET"
 for sz in 16 32 128 256 512; do
-  sips -z "$sz" "$sz" "$ROOT_DIR/assets/atlify-board-icon.png" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+  sips -z "$sz" "$sz" "$ROOT_DIR/assets/tavle-icon.png" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
   sz2=$((sz * 2))
-  sips -z "$sz2" "$sz2" "$ROOT_DIR/assets/atlify-board-icon.png" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+  sips -z "$sz2" "$sz2" "$ROOT_DIR/assets/tavle-icon.png" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/Tavle.icns"
 rm -rf "$ICONSET"
@@ -99,7 +102,7 @@ hdiutil create -volname "Tavle ${VER}" \
 rm -rf "$DMG_STAGING"
 
 mkdir -p "$TAR_STAGE"
-cp "$BIN_DIR/atlify-board" "$BIN_DIR/tavle-ui" "$BIN_DIR/tavle-daemon" "$TAR_STAGE/"
+cp "$BIN_DIR/tavle" "$BIN_DIR/atlify-board" "$BIN_DIR/tavle-ui" "$BIN_DIR/tavle-daemon" "$TAR_STAGE/"
 cp "$ROOT_DIR/README.md" "$ROOT_DIR/LICENSE" "$TAR_STAGE/"
 tar -C "$OUT_DIR" -czf "$TAR_PATH" "tavle-${VER}-macos-arm64"
 rm -rf "$TAR_STAGE"

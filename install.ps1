@@ -1,38 +1,44 @@
-# atlify-board installer for Windows (x86_64).
+# Tavle installer for Windows (x86_64).
 #
 # Usage (PowerShell):
 #   irm https://raw.githubusercontent.com/atlifylabs/tavle/main/install.ps1 | iex
 #
 # Optional environment variables:
-#   $env:ATLIFY_BOARD_VERSION  Specific tag (e.g. v0.1.0). Defaults to latest release.
-#   $env:ATLIFY_BOARD_BIN_DIR  Install directory (default: %LOCALAPPDATA%\Programs\atlify-board\bin).
+#   $env:TAVLE_VERSION  Specific tag (e.g. v0.1.0). Defaults to latest release.
+#   $env:TAVLE_BIN_DIR  Install directory (default: %LOCALAPPDATA%\Programs\Tavle\bin).
 
 $ErrorActionPreference = "Stop"
 
 $Repo = "atlifylabs/tavle"
 
-if ($env:ATLIFY_BOARD_VERSION) {
-    $Tag = if ($env:ATLIFY_BOARD_VERSION.StartsWith("v")) { $env:ATLIFY_BOARD_VERSION } else { "v$($env:ATLIFY_BOARD_VERSION)" }
+$RequestedVersion = if ($env:TAVLE_VERSION) { $env:TAVLE_VERSION } else { $env:ATLIFY_BOARD_VERSION }
+if ($RequestedVersion) {
+    $Tag = if ($RequestedVersion.StartsWith("v")) { $RequestedVersion } else { "v$RequestedVersion" }
 } else {
-    $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "atlify-board-installer" }
+    $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "Tavle-installer" }
     $Tag = $Release.tag_name
 }
 
 if (-not $Tag) {
-    throw "Failed to resolve atlify-board release tag. Set `$env:ATLIFY_BOARD_VERSION = 'v0.1.0' to override."
+    throw "Failed to resolve Tavle release tag. Set `$env:TAVLE_VERSION = 'v0.1.0' to override."
 }
 
 $Ver = $Tag.TrimStart("v")
-$Asset = "atlify-board-$Ver-windows-x86_64.zip"
+$Asset = "tavle-$Ver-windows-x86_64.zip"
 $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 
-$BinDir = if ($env:ATLIFY_BOARD_BIN_DIR) {
+$PreviousBinDir = Join-Path $env:LOCALAPPDATA "Programs\atlify-board\bin"
+$BinDir = if ($env:TAVLE_BIN_DIR) {
+    $env:TAVLE_BIN_DIR
+} elseif ($env:ATLIFY_BOARD_BIN_DIR) {
     $env:ATLIFY_BOARD_BIN_DIR
+} elseif (Test-Path -LiteralPath (Join-Path $PreviousBinDir "atlify-board.exe")) {
+    $PreviousBinDir
 } else {
-    Join-Path $env:LOCALAPPDATA "Programs\atlify-board\bin"
+    Join-Path $env:LOCALAPPDATA "Programs\Tavle\bin"
 }
 
-$TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("atlify-board-install-" + [System.Guid]::NewGuid().ToString("N"))
+$TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("Tavle-install-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $TmpDir | Out-Null
 
 try {
@@ -60,8 +66,14 @@ try {
     Expand-Archive -Path $ZipPath -DestinationPath $ExtractDir -Force
 
     New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
-    $Stage = Join-Path $ExtractDir "atlify-board-$Ver-windows-x86_64"
-    Copy-Item (Join-Path $Stage "atlify-board.exe") $BinDir -Force
+    $Stage = Join-Path $ExtractDir "tavle-$Ver-windows-x86_64"
+    $Cli = Join-Path $Stage "tavle.exe"
+    $PreviousCli = Join-Path $Stage "atlify-board.exe"
+    if (!(Test-Path -LiteralPath $Cli)) { $Cli = $PreviousCli }
+    Copy-Item -LiteralPath $Cli -Destination (Join-Path $BinDir "tavle.exe") -Force
+    if (Test-Path -LiteralPath $PreviousCli) {
+        Copy-Item -LiteralPath $PreviousCli -Destination $BinDir -Force
+    }
     Copy-Item (Join-Path $Stage "tavle-ui.exe") $BinDir -Force
     Copy-Item (Join-Path $Stage "tavle-daemon.exe") $BinDir -Force
 
@@ -80,11 +92,16 @@ try {
         $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
         if (Test-Path $StartMenuDir) {
             $WshShell = New-Object -ComObject WScript.Shell
-            $Shortcut = $WshShell.CreateShortcut((Join-Path $StartMenuDir "atlify-board.lnk"))
+            $Shortcut = $WshShell.CreateShortcut((Join-Path $StartMenuDir "Tavle.lnk"))
             $Shortcut.TargetPath = Join-Path $BinDir "tavle-ui.exe"
             $Shortcut.IconLocation = "$(Join-Path $BinDir 'tavle-ui.exe'),0"
-            $Shortcut.Description = "atlify-board decentralized collaborative workspace"
+            $Shortcut.Description = "Tavle decentralized collaborative workspace"
             $Shortcut.Save()
+            $PreviousLink = Join-Path $StartMenuDir "atlify-board.lnk"
+            if ((Test-Path -LiteralPath $PreviousLink) -and
+                ($WshShell.CreateShortcut($PreviousLink).TargetPath -eq $Shortcut.TargetPath)) {
+                Remove-Item -LiteralPath $PreviousLink
+            }
         }
         Start-Process -FilePath "ie4uinit.exe" -ArgumentList "-show" -WindowStyle Hidden -ErrorAction SilentlyContinue
     } catch {
@@ -92,9 +109,9 @@ try {
     }
 
     Write-Host ""
-    Write-Host "==> atlify-board $Tag installed successfully into $BinDir!"
-    Write-Host "  Launch desktop app: atlify-board ui   (or: tavle-ui.exe)"
-    Write-Host "  CLI help:           atlify-board --help"
+    Write-Host "==> Tavle $Tag installed successfully into $BinDir!"
+    Write-Host "  Launch desktop app: tavle ui   (or: tavle-ui.exe)"
+    Write-Host "  CLI help:           tavle --help"
 } finally {
     if (Test-Path $TmpDir) {
         Remove-Item -Recurse -Force $TmpDir

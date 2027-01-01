@@ -1,6 +1,6 @@
-# Contributing to atlify-board
+# Contributing to Tavle
 
-Thank you for your interest in contributing to atlify-board!
+Thank you for your interest in contributing to Tavle!
 
 ## Prerequisites
 
@@ -34,4 +34,4 @@ Please do not open public issues for security vulnerabilities. See [SECURITY.md]
 
 ## License
 
-By contributing to atlify-board, you agree that your contributions will be licensed under the [Apache-2.0 License](LICENSE).
+By contributing to Tavle, you agree that your contributions will be licensed under the [Apache-2.0 License](LICENSE).

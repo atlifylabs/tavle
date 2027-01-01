@@ -4,7 +4,7 @@ import UIKit
 #endif
 
 struct OnboardingView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     @State private var handle = ""
     @State private var ticket = ""
     @State private var newBoardName = ""
@@ -66,7 +66,7 @@ struct OnboardingView: View {
                     .disabled(newBoardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
                 }
             }
-            .navigationTitle("atlify-board")
+            .navigationTitle("Tavle")
         }
     }
 }

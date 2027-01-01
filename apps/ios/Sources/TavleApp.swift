@@ -1,14 +1,14 @@
 import SwiftUI
 
 @main
-struct AtlifyBoardiOSApp: App {
-    @StateObject private var store = AtlifyBoardStore()
+struct TavleApp: App {
+    @StateObject private var store = TavleStore()
 
     var body: some Scene {
         WindowGroup {
             Group {
                 if store.isBooting {
-                    ProgressView("Starting atlify-board P2P node...")
+                    ProgressView("Starting Tavle P2P node...")
                         .task { await store.boot() }
                 } else if store.activeBoardId == nil {
                     OnboardingView()
@@ -17,7 +17,7 @@ struct AtlifyBoardiOSApp: App {
                 }
             }
             .environmentObject(store)
-            .alert("atlify-board", isPresented: Binding(
+            .alert("Tavle", isPresented: Binding(
                 get: { store.errorMessage != nil },
                 set: { if !$0 { store.errorMessage = nil } }
             )) {

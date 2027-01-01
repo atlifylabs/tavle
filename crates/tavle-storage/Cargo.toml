@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Bundled SQLite + FTS5 causal DAG store and deterministic Kahn-heap materializer for atlify-board"
+description = "Bundled SQLite + FTS5 causal DAG store and deterministic Kahn-heap materializer for Tavle"
 
 [dependencies]
 tavle-identity = { path = "../tavle-identity" }

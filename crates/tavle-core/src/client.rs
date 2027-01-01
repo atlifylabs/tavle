@@ -18,7 +18,7 @@ use crate::types::{
     TaskCreateInput, ThreadDetail, ThreadSummary, TypingEntry, WhoAmI,
 };
 
-/// Pure-Rust HTTP client for talking to a running `atlify-board start` / `tavle-daemon` node.
+/// Pure-Rust HTTP client for talking to a running `tavle start` / `tavle-daemon` node.
 #[derive(Clone)]
 pub struct NodeClient {
     http: Client,

@@ -767,5 +767,5 @@ pub fn spawn_background_tasks(state: Arc<DaemonState>) {
         }
     });
 
-    info!("atlify-board background tasks started");
+    info!("Tavle background tasks started");
 }

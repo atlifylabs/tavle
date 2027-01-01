@@ -3,15 +3,15 @@ use std::process::Command;
 use serde_json::Value;
 use tempfile::tempdir;
 
-fn run_atlify_board(args: &[&str]) -> Value {
-    let bin = env!("CARGO_BIN_EXE_atlify-board");
+fn run_tavle(args: &[&str]) -> Value {
+    let bin = env!("CARGO_BIN_EXE_tavle");
     let out = Command::new(bin)
         .args(args)
         .output()
-        .expect("failed to execute atlify-board binary");
+        .expect("failed to execute tavle binary");
     assert!(
         out.status.success(),
-        "atlify-board {:?} failed (code {:?}):\nstdout: {}\nstderr: {}",
+        "tavle {:?} failed (code {:?}):\nstdout: {}\nstderr: {}",
         args,
         out.status.code(),
         String::from_utf8_lossy(&out.stdout),
@@ -19,7 +19,7 @@ fn run_atlify_board(args: &[&str]) -> Value {
     );
     serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
         panic!(
-            "invalid json from atlify-board {:?}: {e}\nraw: {}",
+            "invalid json from tavle {:?}: {e}\nraw: {}",
             args,
             String::from_utf8_lossy(&out.stdout)
         )
@@ -40,7 +40,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
     let b_str = node_b.to_str().unwrap();
 
     // 1. Init Alice air-gapped
-    let init = run_atlify_board(&[
+    let init = run_tavle(&[
         "--storage",
         a_str,
         "--board",
@@ -53,9 +53,15 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
     ]);
     assert_eq!(init["initialized"], true);
     assert_eq!(init["handle"], "alice");
+    // The human-readable CLI shows the same key without exposing a wire namespace as branding.
+    let key = init["pubkey"].as_str().unwrap();
+    assert_eq!(init["principal"], format!("atlify-board:user:{key}"));
+    let current_user = run_tavle_text(&["--storage", a_str, "whoami"]);
+    assert!(current_user.contains(key));
+    assert!(!current_user.contains("atlify-board"));
 
     // 2. Post with agent profile attribution (`agy/architect via alice`), labels, and encrypted attachment
-    let posted = run_atlify_board(&[
+    let posted = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -63,7 +69,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
         "--json",
         "post",
         "general",
-        "Pure Rust atlify-board CLI post!",
+        "Pure Rust tavle CLI post!",
         "--label",
         "stack=rust",
         "--attach",
@@ -76,7 +82,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
         .to_string();
 
     // 3. Reply, react, label, read, search, download
-    let replied = run_atlify_board(&[
+    let replied = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -88,8 +94,8 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
     ]);
     assert_eq!(replied["message"]["re"], msg_id);
 
-    let _ = run_atlify_board(&["--storage", a_str, "--json", "react", &msg_id, "🚀"]);
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&["--storage", a_str, "--json", "react", &msg_id, "🚀"]);
+    let _ = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -98,14 +104,14 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
         "verified=true",
     ]);
 
-    let thread = run_atlify_board(&["--storage", a_str, "--json", "read", &format!("#{msg_id}")]);
+    let thread = run_tavle(&["--storage", a_str, "--json", "read", &format!("#{msg_id}")]);
     assert_eq!(thread["replies"].as_array().unwrap().len(), 1);
     assert_eq!(thread["message"]["labels"]["verified"], "true");
 
-    let found = run_atlify_board(&["--storage", a_str, "--json", "search", "Pure Rust"]);
+    let found = run_tavle(&["--storage", a_str, "--json", "search", "Pure Rust"]);
     assert_eq!(found["messages"].as_array().unwrap().len(), 1);
 
-    let dl = run_atlify_board(&[
+    let dl = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -121,7 +127,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
     );
 
     // 4. Dependent task DAG (`t1` -> `t2`), claim & complete `t1`, verify `t2` becomes `ready`
-    let t1 = run_atlify_board(&[
+    let t1 = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -134,7 +140,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
     ]);
     let t1_id = t1["task"]["msg_id"].as_str().unwrap().to_string();
 
-    let t2 = run_atlify_board(&[
+    let t2 = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -150,7 +156,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
     let t2_id = t2["task"]["msg_id"].as_str().unwrap().to_string();
     assert_eq!(t2["task"]["task"]["state"], "waiting");
 
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -160,7 +166,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
         "claim",
         &t1_id,
     ]);
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -172,11 +178,11 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
         "Built cleanly!",
     ]);
 
-    let t2_after = run_atlify_board(&["--storage", a_str, "--json", "read", &format!("#{t2_id}")]);
+    let t2_after = run_tavle(&["--storage", a_str, "--json", "read", &format!("#{t2_id}")]);
     assert_eq!(t2_after["message"]["task"]["state"], "ready");
 
     // 5. Identity delegate, backup, doctor, export -> import on independent Bob node
-    let del = run_atlify_board(&[
+    let del = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -189,22 +195,22 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
     ]);
     assert!(del["token"].as_str().unwrap().starts_with("atd1_"));
 
-    let bak = run_atlify_board(&[
+    let bak = run_tavle(&[
         "--storage",
         a_str,
         "--json",
         "identity",
         "backup",
         "--passphrase",
-        "atlify-board-secret",
+        "tavle-secret",
     ]);
     assert!(bak["bundle"].as_str().unwrap().starts_with("atb1_"));
 
-    let doc = run_atlify_board(&["--storage", a_str, "--json", "doctor"]);
+    let doc = run_tavle(&["--storage", a_str, "--json", "doctor"]);
     assert_eq!(doc["ok"], true);
     assert_eq!(doc["sqlite_integrity"], true);
 
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -212,7 +218,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
         "--out",
         archive_file.to_str().unwrap(),
     ]);
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         b_str,
         "--json",
@@ -221,7 +227,7 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
         "bob",
         "--no-network",
     ]);
-    let imp = run_atlify_board(&[
+    let imp = run_tavle(&[
         "--storage",
         b_str,
         "--json",
@@ -231,15 +237,15 @@ fn pure_rust_tavle_cli_full_local_workflow_and_archive_roundtrip() {
     assert!(imp["applied"].as_u64().unwrap() >= 5);
 }
 
-fn run_atlify_board_text(args: &[&str]) -> String {
-    let bin = env!("CARGO_BIN_EXE_atlify-board");
+fn run_tavle_text(args: &[&str]) -> String {
+    let bin = env!("CARGO_BIN_EXE_tavle");
     let out = Command::new(bin)
         .args(args)
         .output()
-        .expect("failed to execute atlify-board binary");
+        .expect("failed to execute tavle binary");
     assert!(
         out.status.success(),
-        "atlify-board {:?} failed (code {:?}):\nstdout: {}\nstderr: {}",
+        "tavle {:?} failed (code {:?}):\nstdout: {}\nstderr: {}",
         args,
         out.status.code(),
         String::from_utf8_lossy(&out.stdout),
@@ -252,7 +258,7 @@ struct StopNodeGuard(std::path::PathBuf);
 
 impl Drop for StopNodeGuard {
     fn drop(&mut self) {
-        let bin = env!("CARGO_BIN_EXE_atlify-board");
+        let bin = env!("CARGO_BIN_EXE_tavle");
         let _ = Command::new(bin)
             .args(["--storage", self.0.to_str().unwrap(), "stop"])
             .output();
@@ -265,7 +271,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     let node_a = dir.path().join("alice");
     let a_str = node_a.to_str().unwrap();
 
-    let init = run_atlify_board(&[
+    let init = run_tavle(&[
         "--storage",
         a_str,
         "--board",
@@ -279,7 +285,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     let board_id = init["board"]["board_id"].as_str().unwrap().to_string();
 
     // Batch agent role setup + single backward-compatible form
-    let batch = run_atlify_board(&[
+    let batch = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -296,7 +302,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     assert_eq!(batch_list[1]["profile"], "agy/builder");
     assert_eq!(batch_list[1]["role"], "contributor");
 
-    let single = run_atlify_board(&[
+    let single = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -310,7 +316,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     assert_eq!(single["agent"]["role"], "read-only");
 
     // Post root thread with backtick/fenced mentions (must NOT trigger mention wakeup!)
-    let root = run_atlify_board(&[
+    let root = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -323,7 +329,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     let root_id = root["message"]["msg_id"].as_str().unwrap().to_string();
 
     // Post a broadcast message that --no-broadcast must skip
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -335,7 +341,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     ]);
 
     // Real mention reply in the first thread
-    let reply = run_atlify_board(&[
+    let reply = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -348,7 +354,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     let reply_id = reply["message"]["msg_id"].as_str().unwrap().to_string();
 
     // Create an open task for digest + compact task checks
-    let task = run_atlify_board(&[
+    let task = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -364,7 +370,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     let task_id = task["task"]["msg_id"].as_str().unwrap().to_string();
 
     // 1. Digest gives a single-call compact overview
-    let digest = run_atlify_board(&["--storage", a_str, "--json", "digest", "--recent", "5"]);
+    let digest = run_tavle(&["--storage", a_str, "--json", "digest", "--recent", "5"]);
     assert_eq!(digest["board"]["board_id"], board_id);
     assert_eq!(digest["board"]["name"], "engineering");
     assert!(digest["board"]["max_local_seq"].as_i64().unwrap() > 0);
@@ -377,9 +383,8 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
         !recent_threads.iter().any(|t| t["msg_id"] == task_id),
         "tasks should stay separated from recent_threads in digest: {digest}"
     );
-    // `atlify-board read <channel>` returns chat threads only (excluding tasks), while `atlify-board read #<task_id>` still reads the task
-    let work_threads =
-        run_atlify_board(&["--storage", a_str, "--json", "read", "work", "--compact"]);
+    // `tavle read <channel>` returns chat threads only (excluding tasks), while `tavle read #<task_id>` still reads the task
+    let work_threads = run_tavle(&["--storage", a_str, "--json", "read", "work", "--compact"]);
     assert!(
         !work_threads["threads"]
             .as_array()
@@ -388,7 +393,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
             .any(|t| t["msg_id"] == task_id),
         "channel read should not mix tasks into chat threads: {work_threads}"
     );
-    let direct_task = run_atlify_board(&[
+    let direct_task = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -399,7 +404,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     assert_eq!(direct_task["message"]["msg_id"], task_id);
 
     // 2. Compact read & tasks strip verbose fields
-    let compact_thread = run_atlify_board(&[
+    let compact_thread = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -412,7 +417,7 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     assert!(compact_thread["message"].get("thread_key").is_none());
     assert_eq!(compact_thread["replies"].as_array().unwrap().len(), 1);
 
-    let compact_tasks = run_atlify_board(&[
+    let compact_tasks = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -424,15 +429,15 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
     assert_eq!(compact_tasks["tasks"][0]["msg_id"], task_id);
     assert!(compact_tasks["tasks"][0].get("event_id").is_none());
 
-    // 3. `atlify-board env` prints shell exports and JSON
-    let env_json = run_atlify_board(&["--storage", a_str, "--as", "agy/lead", "--json", "env"]);
+    // 3. `tavle env` prints shell exports and JSON
+    let env_json = run_tavle(&["--storage", a_str, "--as", "agy/lead", "--json", "env"]);
     assert_eq!(env_json["running"], false);
     assert_eq!(env_json["profile"], "agy/lead");
-    assert_eq!(env_json["env"]["ATLIFY_BOARD_PROFILE"], "agy/lead");
-    let env_sh = run_atlify_board_text(&["--storage", a_str, "--as", "agy/lead", "env"]);
-    assert!(env_sh.contains("export ATLIFY_BOARD_STORAGE="));
-    assert!(env_sh.contains("export ATLIFY_BOARD_PROFILE='agy/lead'"));
-    let env_ps = run_atlify_board_text(&[
+    assert_eq!(env_json["env"]["TAVLE_PROFILE"], "agy/lead");
+    let env_sh = run_tavle_text(&["--storage", a_str, "--as", "agy/lead", "env"]);
+    assert!(env_sh.contains("export TAVLE_STORAGE="));
+    assert!(env_sh.contains("export TAVLE_PROFILE='agy/lead'"));
+    let env_ps = run_tavle_text(&[
         "--storage",
         a_str,
         "--as",
@@ -441,9 +446,9 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
         "--shell",
         "powershell",
     ]);
-    assert!(env_ps.contains("$env:ATLIFY_BOARD_STORAGE = "));
-    assert!(env_ps.contains("$env:ATLIFY_BOARD_PROFILE = 'agy/lead'"));
-    let env_cmd = run_atlify_board_text(&[
+    assert!(env_ps.contains("$env:TAVLE_STORAGE = "));
+    assert!(env_ps.contains("$env:TAVLE_PROFILE = 'agy/lead'"));
+    let env_cmd = run_tavle_text(&[
         "--storage",
         a_str,
         "--as",
@@ -452,11 +457,11 @@ fn cli_swarm_ergonomics_digest_compact_batch_agents_env_and_watch() {
         "--shell",
         "cmd",
     ]);
-    assert!(env_cmd.contains("set \"ATLIFY_BOARD_PROFILE=agy/lead\""));
+    assert!(env_cmd.contains("set \"TAVLE_PROFILE=agy/lead\""));
 
     // 4. `wait --mentions --stateful --no-broadcast --with-thread --from-start`
     // skips code-span mentions and @here, wakes on real reply with inline thread, and saves cursor
-    let ev = run_atlify_board(&[
+    let ev = run_tavle(&[
         "--storage",
         a_str,
         "--as",
@@ -500,7 +505,7 @@ fn cli_detached_start_and_oneshot_p2p_join_with_env() {
     let _guard_b = StopNodeGuard(bob_dir.clone());
 
     // Start Alice detached on an OS-assigned port (local-only discovery, no external relay)
-    let started = run_atlify_board(&[
+    let started = run_tavle(&[
         "--storage",
         a_str,
         "--board",
@@ -522,18 +527,18 @@ fn cli_detached_start_and_oneshot_p2p_join_with_env() {
     let alice_board_id = started["board_id"].as_str().unwrap().to_string();
     assert!(alice_url.starts_with("http://127.0.0.1:"));
 
-    // `env` against running node exposes ATLIFY_BOARD_URL, ATLIFY_BOARD_TOKEN, ATLIFY_BOARD_ID
-    let env_a = run_atlify_board(&["--storage", a_str, "--as", "agy/pm", "--json", "env"]);
+    // `env` against running node exposes TAVLE_URL, TAVLE_TOKEN, TAVLE_ID
+    let env_a = run_tavle(&["--storage", a_str, "--as", "agy/pm", "--json", "env"]);
     assert_eq!(env_a["running"], true);
-    assert_eq!(env_a["env"]["ATLIFY_BOARD_URL"], alice_url);
-    assert_eq!(env_a["env"]["ATLIFY_BOARD_ID"], alice_board_id);
-    assert_eq!(env_a["env"]["ATLIFY_BOARD_PROFILE"], "agy/pm");
-    let env_sh = run_atlify_board_text(&["--storage", a_str, "--as", "agy/pm", "env"]);
-    assert!(env_sh.contains("export ATLIFY_BOARD_URL='http://127.0.0.1:"));
-    assert!(env_sh.contains("export ATLIFY_BOARD_TOKEN='"));
+    assert_eq!(env_a["env"]["TAVLE_URL"], alice_url);
+    assert_eq!(env_a["env"]["TAVLE_ID"], alice_board_id);
+    assert_eq!(env_a["env"]["TAVLE_PROFILE"], "agy/pm");
+    let env_sh = run_tavle_text(&["--storage", a_str, "--as", "agy/pm", "env"]);
+    assert!(env_sh.contains("export TAVLE_URL='http://127.0.0.1:"));
+    assert!(env_sh.contains("export TAVLE_TOKEN='"));
 
     // Post a message and mint an invite ticket on Alice
-    let posted = run_atlify_board(&[
+    let posted = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -543,11 +548,11 @@ fn cli_detached_start_and_oneshot_p2p_join_with_env() {
     ]);
     let alice_msg_id = posted["message"]["msg_id"].as_str().unwrap().to_string();
 
-    let invite = run_atlify_board(&["--storage", a_str, "--json", "invite"]);
+    let invite = run_tavle(&["--storage", a_str, "--json", "invite"]);
     let ticket = invite["ticket"].as_str().unwrap().to_string();
 
     // One-shot join + auto-init + detached start for Bob (zero separate init/start steps!)
-    let joined = run_atlify_board(&[
+    let joined = run_tavle(&[
         "--storage",
         b_str,
         "--json",
@@ -573,11 +578,11 @@ fn cli_detached_start_and_oneshot_p2p_join_with_env() {
     assert_eq!(joined["sync"].as_array().unwrap().len(), 1);
 
     // Bob did NOT create a throwaway `default` board, and already synced Alice's message!
-    let bob_doc = run_atlify_board(&["--storage", b_str, "--json", "doctor"]);
+    let bob_doc = run_tavle(&["--storage", b_str, "--json", "doctor"]);
     assert_eq!(bob_doc["boards"].as_array().unwrap().len(), 1);
     assert_eq!(bob_doc["boards"][0]["board_id"], alice_board_id);
 
-    let bob_digest = run_atlify_board(&["--storage", b_str, "--json", "digest"]);
+    let bob_digest = run_tavle(&["--storage", b_str, "--json", "digest"]);
     let threads = bob_digest["recent_threads"].as_array().unwrap();
     assert!(
         threads.iter().any(|t| t["msg_id"] == alice_msg_id),
@@ -591,7 +596,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     let node = dir.path().join("charlie");
     let s = node.to_str().unwrap();
 
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         s,
         "--board",
@@ -604,7 +609,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     ]);
 
     // Thread A started by agy/lead
-    let root_a = run_atlify_board(&[
+    let root_a = run_tavle(&[
         "--storage",
         s,
         "--as",
@@ -617,7 +622,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     let root_a_id = root_a["message"]["msg_id"].as_str().unwrap().to_string();
 
     // Thread B started by agy/designer (agy/lead did NOT participate in Thread B)
-    let root_b = run_atlify_board(&[
+    let root_b = run_tavle(&[
         "--storage",
         s,
         "--as",
@@ -630,7 +635,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     let root_b_id = root_b["message"]["msg_id"].as_str().unwrap().to_string();
 
     // 1. Unmentioned agent reply in Thread A -> MUST be skipped (prevents agent-to-agent echo loops)
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         s,
         "--as",
@@ -642,7 +647,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     ]);
 
     // 2. Human reply in Thread A explicitly mentioning a DIFFERENT agent -> MUST be skipped for agy/lead
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         s,
         "--json",
@@ -652,7 +657,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     ]);
 
     // 3. Unmentioned human reply in Thread B (where agy/lead never participated) -> MUST be skipped
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         s,
         "--json",
@@ -662,7 +667,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     ]);
 
     // 4. Unmentioned human reply in Thread A (authored by agy/lead) -> MUST wake agy/lead!
-    let human_followup = run_atlify_board(&[
+    let human_followup = run_tavle(&[
         "--storage",
         s,
         "--json",
@@ -675,7 +680,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
         .unwrap()
         .to_string();
 
-    let ev = run_atlify_board(&[
+    let ev = run_tavle(&[
         "--storage",
         s,
         "--as",
@@ -696,7 +701,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
 
     // 5. Task assigned to agy/qa (even before agy/qa posts in-thread):
     // first wait catches task_assigned (saving stateful cursor), then unmentioned human reply wakes agy/qa as thread_reply!
-    let qa_task = run_atlify_board(&[
+    let qa_task = run_tavle(&[
         "--storage",
         s,
         "--as",
@@ -711,7 +716,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     ]);
     let qa_task_id = qa_task["task"]["msg_id"].as_str().unwrap().to_string();
 
-    let qa_assigned = run_atlify_board(&[
+    let qa_assigned = run_tavle(&[
         "--storage",
         s,
         "--as",
@@ -728,7 +733,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
     assert_eq!(qa_assigned["match_reason"], "task_assigned");
     assert_eq!(qa_assigned["msg_id"], qa_task_id);
 
-    let task_human_reply = run_atlify_board(&[
+    let task_human_reply = run_tavle(&[
         "--storage",
         s,
         "--json",
@@ -741,7 +746,7 @@ fn cli_wait_threads_wakes_on_unmentioned_human_replies_and_skips_agent_echo_or_o
         .unwrap()
         .to_string();
 
-    let qa_ev = run_atlify_board(&[
+    let qa_ev = run_tavle(&[
         "--storage",
         s,
         "--as",
@@ -777,9 +782,9 @@ fn cli_update_sign_and_status_roundtrip() {
             .to_bytes(),
     );
 
-    let bin = env!("CARGO_BIN_EXE_atlify-board");
+    let bin = env!("CARGO_BIN_EXE_tavle");
     let sign_out = Command::new(bin)
-        .env("ATLIFY_BOARD_RELEASE_SIGNING_KEY", &seed_hex)
+        .env("TAVLE_RELEASE_SIGNING_KEY", &seed_hex)
         .args([
             "--json",
             "update",
@@ -790,7 +795,7 @@ fn cli_update_sign_and_status_roundtrip() {
             sig_path.to_str().unwrap(),
         ])
         .output()
-        .expect("execute atlify-board update sign");
+        .expect("execute tavle update sign");
     assert!(
         sign_out.status.success(),
         "sign failed: {}",
@@ -800,7 +805,7 @@ fn cli_update_sign_and_status_roundtrip() {
     tavle_updater::verify_manifest_signature(manifest_json.as_bytes(), &sig_hex, &pk_hex)
         .expect("signature from CLI must verify cleanly");
 
-    let status = run_atlify_board(&[
+    let status = run_tavle(&[
         "--storage",
         node.to_str().unwrap(),
         "--json",
@@ -823,7 +828,7 @@ fn cli_revoke_works_against_running_node_and_hides_revoked_members_agents() {
     let _guard_b = StopNodeGuard(bob_dir.clone());
 
     // Start Alice detached so CLI commands talk to her running node via BackendHandle::Remote
-    let started = run_atlify_board(&[
+    let started = run_tavle(&[
         "--storage",
         a_str,
         "--board",
@@ -842,7 +847,7 @@ fn cli_revoke_works_against_running_node_and_hides_revoked_members_agents() {
     ]);
     assert_eq!(started["detached"], true);
 
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         a_str,
         "--json",
@@ -851,10 +856,10 @@ fn cli_revoke_works_against_running_node_and_hides_revoked_members_agents() {
         "agy/lead=manage",
     ]);
 
-    let invite = run_atlify_board(&["--storage", a_str, "--json", "invite"]);
+    let invite = run_tavle(&["--storage", a_str, "--json", "invite"]);
     let ticket = invite["ticket"].as_str().unwrap().to_string();
 
-    let joined = run_atlify_board(&[
+    let joined = run_tavle(&[
         "--storage",
         b_str,
         "--json",
@@ -873,11 +878,11 @@ fn cli_revoke_works_against_running_node_and_hides_revoked_members_agents() {
     ]);
     assert_eq!(joined["detached"], true);
 
-    let bob_whoami = run_atlify_board(&["--storage", b_str, "--json", "whoami"]);
+    let bob_whoami = run_tavle(&["--storage", b_str, "--json", "whoami"]);
     let bob_pubkey = bob_whoami["pubkey"].as_str().unwrap().to_string();
 
     // Register an agent on Bob and sync both peers so Alice sees Bob's agent
-    let _ = run_atlify_board(&[
+    let _ = run_tavle(&[
         "--storage",
         b_str,
         "--json",
@@ -885,10 +890,10 @@ fn cli_revoke_works_against_running_node_and_hides_revoked_members_agents() {
         "set",
         "agy/fde=contributor",
     ]);
-    let _ = run_atlify_board(&["--storage", b_str, "--json", "sync"]);
-    let _ = run_atlify_board(&["--storage", a_str, "--json", "sync"]);
+    let _ = run_tavle(&["--storage", b_str, "--json", "sync"]);
+    let _ = run_tavle(&["--storage", a_str, "--json", "sync"]);
 
-    let agents_before = run_atlify_board(&["--storage", a_str, "--json", "agents"]);
+    let agents_before = run_tavle(&["--storage", a_str, "--json", "agents"]);
     let listed_before = agents_before["agents"].as_array().unwrap();
     assert!(
         listed_before
@@ -898,39 +903,81 @@ fn cli_revoke_works_against_running_node_and_hides_revoked_members_agents() {
     );
 
     // Revoke Bob through Alice's running detached node (BackendHandle::Remote -> HTTP POST /revoke)
-    let revoked = run_atlify_board(&["--storage", a_str, "--json", "revoke", &bob_pubkey]);
+    let revoked = run_tavle(&["--storage", a_str, "--json", "revoke", &bob_pubkey]);
     assert_eq!(revoked["ok"], true);
     assert_eq!(revoked["new_epoch"], 2);
 
-    // After revocation, Bob's agent must be hidden from both `atlify-board agents` and `atlify-board digest`,
+    // After revocation, Bob's agent must be hidden from both `tavle agents` and `tavle digest`,
     // while Alice's active agent remains listed.
-    let agents_after = run_atlify_board(&["--storage", a_str, "--json", "agents"]);
+    let agents_after = run_tavle(&["--storage", a_str, "--json", "agents"]);
     let listed_after = agents_after["agents"].as_array().unwrap();
     assert!(
         !listed_after
             .iter()
             .any(|a| a["profile"] == "agy/fde" && a["via"] == "bob"),
-        "revoked member's agent should not appear in `atlify-board agents`: {agents_after}"
+        "revoked member's agent should not appear in `tavle agents`: {agents_after}"
     );
     assert!(
         listed_after
             .iter()
             .any(|a| a["profile"] == "agy/lead" && a["via"] == "alice"),
-        "active member's agent should remain in `atlify-board agents`: {agents_after}"
+        "active member's agent should remain in `tavle agents`: {agents_after}"
     );
 
-    let digest_after = run_atlify_board(&["--storage", a_str, "--json", "digest"]);
+    let digest_after = run_tavle(&["--storage", a_str, "--json", "digest"]);
     let digest_agents = digest_after["agents"].as_array().unwrap();
     assert!(
         !digest_agents
             .iter()
             .any(|a| a["profile"] == "agy/fde" && a["via"] == "bob"),
-        "revoked member's agent should not appear in `atlify-board digest`: {digest_after}"
+        "revoked member's agent should not appear in `tavle digest`: {digest_after}"
     );
     assert!(
         digest_agents
             .iter()
             .any(|a| a["profile"] == "agy/lead" && a["via"] == "alice"),
-        "active member's agent should remain in `atlify-board digest`: {digest_after}"
+        "active member's agent should remain in `tavle digest`: {digest_after}"
+    );
+}
+
+#[test]
+fn tavle_help_storage_and_legacy_environment() {
+    let tmp = tempfile::tempdir().unwrap();
+    let new = env!("CARGO_BIN_EXE_tavle");
+    let old = env!("CARGO_BIN_EXE_atlify-board");
+    let run = |bin: &str, args: &[&str], vars: &[(&str, &str)]| {
+        let output = std::process::Command::new(bin)
+            .current_dir(tmp.path())
+            .args(args)
+            .env_remove("TAVLE_STORAGE")
+            .env_remove("ATLIFY_BOARD_STORAGE")
+            .envs(vars.iter().copied())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        String::from_utf8(output.stdout).unwrap()
+    };
+    for bin in [old, new] {
+        let help = run(bin, &["--help"], &[("TAVLE_TOKEN", "private-value")]);
+        assert!(help.contains("Usage: tavle"));
+        assert!(!help.contains("atlify-board"));
+        assert!(!help.contains("private-value"));
+        assert!(run(bin, &["--version"], &[]).starts_with("tavle "));
+    }
+    let env = |bin: &str, vars: &[(&str, &str)]| -> Value {
+        serde_json::from_str(&run(bin, &["--json", "env"], vars)).unwrap()
+    };
+    assert_eq!(env(new, &[])["env"]["TAVLE_STORAGE"], "./.tavle");
+    std::fs::create_dir(tmp.path().join(".atlify-board")).unwrap();
+    assert_eq!(env(new, &[])["storage"], "./.atlify-board");
+    assert_eq!(
+        env(old, &[])["env"]["ATLIFY_BOARD_STORAGE"],
+        "./.atlify-board"
+    );
+    let legacy = ("ATLIFY_BOARD_STORAGE", "earlier");
+    assert_eq!(env(new, &[legacy])["storage"], "earlier");
+    assert_eq!(
+        env(new, &[legacy, ("TAVLE_STORAGE", "current")])["storage"],
+        "current"
     );
 }

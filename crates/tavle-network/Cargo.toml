@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Iroh QUIC endpoint, gossip pubsub, and content-addressed blob networking for atlify-board"
+description = "Iroh QUIC endpoint, gossip pubsub, and content-addressed blob networking for Tavle"
 
 [dependencies]
 tavle-identity = { path = "../tavle-identity" }

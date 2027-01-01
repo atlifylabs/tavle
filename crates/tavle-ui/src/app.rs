@@ -23,9 +23,9 @@ use tavle_core::{
 use tavle_storage::fold::{FoldedAttachment, FoldedMessage};
 
 use crate::backend::UiBackend;
-use crate::rich_text::render_rich_text;
+use crate::rich_text::{link_target, render_rich_text};
 use crate::theme::{
-    ATLIFY_BOARD_LOGO_SVG, BoardPalette, QUICK_HOVER_EMOJIS, REACTION_PALETTE, apply_board_theme,
+    BoardPalette, QUICK_HOVER_EMOJIS, REACTION_PALETTE, TAVLE_LOGO_SVG, apply_board_theme,
     avatar_tint, day_divider_label, display_emoji, emoji_font_fallbacks, format_bytes, guess_mime,
     make_font, relative_time, resolve_mono_font, short_clock_time, short_id, within_seconds,
 };
@@ -34,8 +34,8 @@ fn lucide(name: Lucide) -> Icon {
     Icon::empty().path(name.path())
 }
 
-fn atlify_board_logo() -> Icon {
-    Icon::empty().data(ATLIFY_BOARD_LOGO_SVG)
+fn tavle_logo() -> Icon {
+    Icon::empty().data(TAVLE_LOGO_SVG)
 }
 
 fn format_acting_as(profile: Option<&str>, handle: &str) -> String {
@@ -75,7 +75,7 @@ fn extract_attachments(
 }
 
 gpui_kit::actions!(
-    atlify_board,
+    tavle,
     [
         QuickJump,
         ToggleSidebar,
@@ -113,10 +113,10 @@ pub fn install_app_menus(cx: &mut App) {
     });
 
     cx.set_menus([
-        Menu::new("atlify-board").items([
+        Menu::new("Tavle").items([
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Quit atlify-board", QuitApp),
+            MenuItem::action("Quit Tavle", QuitApp),
         ]),
         Menu::new("Edit").items([
             MenuItem::os_action("Undo", kit_input::Undo, OsAction::Undo),
@@ -286,7 +286,7 @@ fn detect_mention_token(text: &str) -> Option<(MentionTrigger, usize, String)> {
     }
 }
 
-pub struct AtlifyBoardApp {
+pub struct TavleApp {
     rt: Arc<tokio::runtime::Runtime>,
     backend: UiBackend,
     active_board: String,
@@ -366,7 +366,7 @@ pub struct AtlifyBoardApp {
     _subscriptions: Vec<Subscription>,
 }
 
-impl AtlifyBoardApp {
+impl TavleApp {
     pub fn new(
         rt: Arc<tokio::runtime::Runtime>,
         backend: UiBackend,
@@ -1924,7 +1924,7 @@ impl AtlifyBoardApp {
         true
     }
 
-    pub fn handle_atlify_board_link(
+    pub fn handle_tavle_link(
         &mut self,
         raw_url: &str,
         window: &mut Window,
@@ -1933,7 +1933,8 @@ impl AtlifyBoardApp {
         self.last_link_click_at = Some(Instant::now());
         let url = raw_url.trim();
 
-        if let Some(ch) = url.strip_prefix("atlify-board://channel/") {
+        let target = link_target(url).unwrap_or_default();
+        if let Some(ch) = target.strip_prefix("channel/") {
             let clean = ch.trim().trim_start_matches('#').to_string();
             if !clean.is_empty() {
                 self.set_view(ActiveView::Channel(clean), cx);
@@ -1941,10 +1942,7 @@ impl AtlifyBoardApp {
             return;
         }
 
-        if let Some(msg_id) = url
-            .strip_prefix("atlify-board://msg/")
-            .or_else(|| url.strip_prefix("at://msg/"))
-        {
+        if let Some(msg_id) = target.strip_prefix("msg/") {
             let clean_id = msg_id.trim().trim_start_matches('#');
             if let Some(snap) = &self.snapshot
                 && let Some(found) = snap
@@ -1991,7 +1989,7 @@ impl AtlifyBoardApp {
             return;
         }
 
-        if let Some(raw_target) = url.strip_prefix("atlify-board://mention/") {
+        if let Some(raw_target) = target.strip_prefix("mention/") {
             let target = raw_target.trim().trim_start_matches('@');
             let target_low = target.to_ascii_lowercase();
             let Some(snap) = self.snapshot.clone() else {
@@ -2748,7 +2746,7 @@ impl AtlifyBoardApp {
             if let Ok(res) = rx.await {
                 let _ = this.update(cx, |app, cx| match res {
                     Ok(bytes) => {
-                        let dir = std::env::temp_dir().join("atlify-board-downloads");
+                        let dir = std::env::temp_dir().join("tavle-downloads");
                         let _ = std::fs::create_dir_all(&dir);
                         let cleaned: String = name
                             .chars()
@@ -3333,7 +3331,9 @@ impl AtlifyBoardApp {
                         || matches(&m.channel)
                         || matches(&actor)
                         || matches(&m.msg_id)
-                        || matches(&format!("atlify-board://msg/{}", m.msg_id))
+                        || ["tavle", "atlify-board", "at"]
+                            .iter()
+                            .any(|scheme| matches(&format!("{scheme}://msg/{}", m.msg_id)))
                         || m.labels.iter().any(|(k, v)| matches(k) || matches(v))
                 })
                 .take(8)
@@ -3475,13 +3475,13 @@ impl AtlifyBoardApp {
                                     .flex_row()
                                     .items_center()
                                     .gap(px(6.0))
-                                    .child(atlify_board_logo().size(px(18.0)).text_color(p.bright))
+                                    .child(tavle_logo().size(px(18.0)).text_color(p.bright))
                                     .child(
                                         div()
                                             .text_size(px(12.5))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(p.bright)
-                                            .child("atlify-board"),
+                                            .child("Tavle"),
                                     )
                                     .child(div().text_size(px(12.0)).text_color(p.faint).child("/"))
                                     .child(
@@ -5037,7 +5037,7 @@ impl AtlifyBoardApp {
         let edit_id = msg_id.clone();
         let edit_text = msg.text.clone();
         let copy_text = msg.text.clone();
-        let copy_link = format!("atlify-board://msg/{msg_id}");
+        let copy_link = format!("tavle://msg/{msg_id}");
         let delete_id = msg_id.clone();
         let can_modify = msg.by_principal.eq_ignore_ascii_case(my_principal);
         let picker_id = row_key.clone();
@@ -5536,7 +5536,7 @@ impl AtlifyBoardApp {
                         render_rich_text(tv_id, &msg.text, p, false, move |url, _, window, cx| {
                             let url_s = url.to_string();
                             let _ = weak_app.update(cx, |app, cx| {
-                                app.handle_atlify_board_link(&url_s, window, cx);
+                                app.handle_tavle_link(&url_s, window, cx);
                             });
                         })
                     })
@@ -5857,7 +5857,7 @@ impl AtlifyBoardApp {
                 .child(if is_dm_view {
                     "Opening end-to-end encrypted direct message..."
                 } else {
-                    "Connecting to atlify-board engine..."
+                    "Connecting to Tavle engine..."
                 })
                 .into_any_element();
         };
@@ -6011,7 +6011,7 @@ impl AtlifyBoardApp {
                                         .flex_col()
                                         .items_center()
                                         .gap(px(8.0))
-                                        .child(atlify_board_logo().size(px(32.0)).text_color(p.faint))
+                                        .child(tavle_logo().size(px(32.0)).text_color(p.faint))
                                         .child(div().text_size(px(13.0)).text_color(p.muted).child(
                                             if !query.is_empty() {
                                                 format!("No messages matching \"{query}\"")
@@ -8558,7 +8558,7 @@ impl AtlifyBoardApp {
                                                                     );
                                                                     this.set_toast(
                                                                         format!(
-                                                                            "Copied agy + atlify-board CLI launch command for {cli_prof}"
+                                                                            "Copied agy + Tavle CLI launch command for {cli_prof}"
                                                                         ),
                                                                         false,
                                                                         cx,
@@ -9875,7 +9875,7 @@ impl AtlifyBoardApp {
                             .flex_row()
                             .items_center()
                             .gap(px(10.0))
-                            .child(atlify_board_logo().size(px(16.0)).text_color(p.muted))
+                            .child(tavle_logo().size(px(16.0)).text_color(p.muted))
                             .child(
                                 div()
                                     .flex_1()
@@ -10066,7 +10066,7 @@ impl AtlifyBoardApp {
                                     .flex_row()
                                     .items_center()
                                     .gap(px(8.0))
-                                    .child(atlify_board_logo().size(px(16.0)).text_color(p.bright))
+                                    .child(tavle_logo().size(px(16.0)).text_color(p.bright))
                                     .child(
                                         div()
                                             .text_size(px(13.0))
@@ -10234,7 +10234,7 @@ fn channel_chat_message_count(snap: &BoardSnapshot, channel: &str) -> i64 {
         .count() as i64
 }
 
-impl Render for AtlifyBoardApp {
+impl Render for TavleApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.feed_scroll_passes > 0 {
             self.feed_scroll.scroll_to_bottom();
@@ -10314,7 +10314,7 @@ impl Render for AtlifyBoardApp {
             );
 
         div()
-            .id("atlify-board-root")
+            .id("tavle-root")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &QuickJump, window, cx| {
                 this.toggle_quick_jump(window, cx);
@@ -10391,7 +10391,7 @@ mod tests {
     use gpui_kit::{AppContext as _, TestAppContext};
     use tavle_core::{BoardEngine, NodeConfig, PostInput, TaskCreateInput};
 
-    use super::{ActiveView, AtlifyBoardApp};
+    use super::{ActiveView, TavleApp};
     use crate::backend::UiBackend;
 
     #[gpui_kit::test]
@@ -10528,8 +10528,8 @@ mod tests {
         let app_handle = std::rc::Rc::new(std::cell::RefCell::new(None));
         let app_slot = app_handle.clone();
         let (_window, vcx) = cx.add_window_view(move |window, cx| {
-            let view = cx
-                .new(|cx| AtlifyBoardApp::new_for_test(rt, backend, Some(snap), false, window, cx));
+            let view =
+                cx.new(|cx| TavleApp::new_for_test(rt, backend, Some(snap), false, window, cx));
             *app_slot.borrow_mut() = Some(view.clone());
             Root::new(view, window, cx)
         });
@@ -10602,23 +10602,15 @@ mod tests {
                 assert!(!completed.ends_with(' '));
                 assert_eq!(app.composer_input.read(cx).cursor(), completed.len());
                 // Verify clickable #channel and message/task permalink navigation
-                app.handle_atlify_board_link("atlify-board://channel/work", window, cx);
+                app.handle_tavle_link("tavle://channel/work", window, cx);
                 assert_eq!(app.view, ActiveView::Channel("work".into()));
                 app.open_thread = None;
-                app.handle_atlify_board_link(
-                    &format!("atlify-board://msg/{root_msg_id}"),
-                    window,
-                    cx,
-                );
+                app.handle_tavle_link(&format!("tavle://msg/{root_msg_id}"), window, cx);
                 assert_eq!(app.view, ActiveView::Channel("general".into()));
                 assert_eq!(app.open_thread.as_deref(), Some(root_msg_id.as_str()));
                 // Task permalink routes to dedicated Tasks view instead of channel chat
                 app.open_thread = None;
-                app.handle_atlify_board_link(
-                    &format!("atlify-board://msg/{task_msg_id}"),
-                    window,
-                    cx,
-                );
+                app.handle_tavle_link(&format!("tavle://msg/{task_msg_id}"), window, cx);
                 assert_eq!(app.view, ActiveView::Tasks);
                 assert_eq!(app.open_thread.as_deref(), Some(task_msg_id.as_str()));
                 // Tasks are excluded from chat channel message counts
@@ -10784,7 +10776,7 @@ mod tests {
         let app_slot = app_handle.clone();
         let (_window, vcx) = cx.add_window_view(move |window, cx| {
             let view = cx.new(|cx| {
-                AtlifyBoardApp::new_for_test(rt.clone(), backend, Some(snap), false, window, cx)
+                TavleApp::new_for_test(rt.clone(), backend, Some(snap), false, window, cx)
             });
             *app_slot.borrow_mut() = Some(view.clone());
             Root::new(view, window, cx)

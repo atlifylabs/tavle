@@ -6,9 +6,20 @@ use gpui_kit::{
 
 use crate::theme::BoardPalette;
 
-/// Rewrite inline `#channel`, `@mention`, and `atlify-board://msg/<id>` tokens into clickable
+// Emit Tavle links, while keeping links in existing messages and copied Markdown usable.
+pub(crate) fn link_target(url: &str) -> Option<&str> {
+    url.strip_prefix("tavle://")
+        .or_else(|| url.strip_prefix("atlify-board://"))
+        .or_else(|| url.strip_prefix("at://"))
+}
+
+fn message_id(url: &str) -> Option<&str> {
+    link_target(url)?.strip_prefix("msg/")
+}
+
+/// Rewrite inline `#channel`, `@mention`, and `tavle://msg/<id>` tokens into clickable
 /// Markdown links while skipping fenced code blocks, inline code spans, and existing Markdown links.
-pub fn linkify_atlify_board_tokens(text: &str) -> String {
+pub fn linkify_tavle_tokens(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 32);
     let mut in_fence = false;
 
@@ -136,16 +147,9 @@ fn linkify_inline_line(line: &str) -> String {
             continue;
         }
 
-        // 4. atlify-board message permalinks: `atlify-board://msg/<msg_id>` or `at://msg/<msg_id>`
-        if let Some(rest_prefix) = line[i..]
-            .strip_prefix("atlify-board://msg/")
-            .or_else(|| line[i..].strip_prefix("at://msg/"))
-        {
-            let prefix_len = if line[i..].starts_with("atlify-board://msg/") {
-                "atlify-board://msg/".len()
-            } else {
-                "at://msg/".len()
-            };
+        // 4. Message permalinks
+        if let Some(rest_prefix) = message_id(&line[i..]) {
+            let prefix_len = line[i..].len() - rest_prefix.len();
             let id_len = rest_prefix
                 .char_indices()
                 .take_while(|(_, c)| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
@@ -157,7 +161,7 @@ fn linkify_inline_line(line: &str) -> String {
                 let (clean_id, tail) = trim_trailing_punct(raw_id);
                 if !clean_id.is_empty() {
                     let short: String = clean_id.chars().take(12).collect();
-                    out.push_str(&format!("[🔗 {short}](atlify-board://msg/{clean_id})"));
+                    out.push_str(&format!("[🔗 {short}](tavle://msg/{clean_id})"));
                     out.push_str(tail);
                     i += prefix_len + id_len;
                     continue;
@@ -184,7 +188,7 @@ fn linkify_inline_line(line: &str) -> String {
                 let looks_hex_color = (clean.len() == 3 || clean.len() == 6)
                     && clean.chars().all(|c| c.is_ascii_hexdigit());
                 if !clean.is_empty() && !looks_hex_color {
-                    out.push_str(&format!("[#{clean}](atlify-board://channel/{clean})"));
+                    out.push_str(&format!("[#{clean}](tavle://channel/{clean})"));
                     out.push_str(tail);
                     i += 1 + tok_len;
                     continue;
@@ -207,7 +211,7 @@ fn linkify_inline_line(line: &str) -> String {
                 let (clean, tail) = trim_trailing_punct(raw_tok);
                 let low = clean.to_ascii_lowercase();
                 if !clean.is_empty() && !matches!(low.as_str(), "here" | "all" | "everyone") {
-                    out.push_str(&format!("[@{clean}](atlify-board://mention/{clean})"));
+                    out.push_str(&format!("[@{clean}](tavle://mention/{clean})"));
                     out.push_str(tail);
                     i += 1 + tok_len;
                     continue;
@@ -223,25 +227,23 @@ fn linkify_inline_line(line: &str) -> String {
 }
 
 /// If a single-token inline code span is purely a `#channel`, `@mention`, `<owner>/agy/<name>`
-/// agent handle, or atlify-board message ID/permalink, render it as a clickable link.
+/// agent handle, or Tavle message ID/permalink, render it as a clickable link.
 fn linkify_single_code_token(inner: &str) -> Option<String> {
-    if let Some(id) = inner
-        .strip_prefix("atlify-board://msg/")
-        .or_else(|| inner.strip_prefix("at://msg/"))
+    if let Some(id) = message_id(inner)
         && !id.is_empty()
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     {
         let short: String = id.chars().take(12).collect();
-        return Some(format!("[🔗 {short}](atlify-board://msg/{id})"));
+        return Some(format!("[🔗 {short}](tavle://msg/{id})"));
     }
     if inner.starts_with("msg_")
         && inner.len() >= 12
         && inner[4..].chars().all(|c| c.is_ascii_hexdigit())
     {
         let short: String = inner.chars().take(12).collect();
-        return Some(format!("[🔗 {short}](atlify-board://msg/{inner})"));
+        return Some(format!("[🔗 {short}](tavle://msg/{inner})"));
     }
     if let Some(ch) = inner.strip_prefix('#') {
         let looks_hex =
@@ -251,7 +253,7 @@ fn linkify_single_code_token(inner: &str) -> Option<String> {
             && ch.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
             && ch.chars().all(is_mention_or_channel_char)
         {
-            return Some(format!("[#{ch}](atlify-board://channel/{ch})"));
+            return Some(format!("[#{ch}](tavle://channel/{ch})"));
         }
     }
     if let Some(mention) = inner.strip_prefix('@') {
@@ -260,7 +262,7 @@ fn linkify_single_code_token(inner: &str) -> Option<String> {
             && !matches!(low.as_str(), "here" | "all" | "everyone")
             && mention.chars().all(is_mention_or_channel_char)
         {
-            return Some(format!("[@{mention}](atlify-board://mention/{mention})"));
+            return Some(format!("[@{mention}](tavle://mention/{mention})"));
         }
     }
     // Agent handles written in backticks without leading `@` (e.g. `bob/agy/architect`, `agy/auditor`)
@@ -268,13 +270,13 @@ fn linkify_single_code_token(inner: &str) -> Option<String> {
         && inner.chars().all(is_mention_or_channel_char)
         && !inner.ends_with('/')
     {
-        return Some(format!("[@{inner}](atlify-board://mention/{inner})"));
+        return Some(format!("[@{inner}](tavle://mention/{inner})"));
     }
     None
 }
 
 /// Render message body text with full native Markdown + drag-to-select + `Ctrl+C` copy +
-/// clickable `#channel`, `@mention`, and `atlify-board://msg/<id>` links powered by `TextView`.
+/// clickable `#channel`, `@mention`, and `tavle://msg/<id>` links powered by `TextView`.
 pub fn render_rich_text<F>(
     id: impl Into<ElementId>,
     text: &str,
@@ -286,7 +288,7 @@ where
     F: Fn(&SharedString, &ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
 {
     let fg = if is_dimmed { p.muted } else { p.dim };
-    let linked = linkify_atlify_board_tokens(text);
+    let linked = linkify_tavle_tokens(text);
 
     div()
         .min_w_0()
@@ -316,15 +318,31 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::linkify_atlify_board_tokens;
+    use super::linkify_tavle_tokens;
+
+    #[test]
+    fn existing_permalinks_survive_the_rename() {
+        for scheme in ["tavle", "atlify-board", "at"] {
+            let url = format!("{scheme}://msg/msg_1234567890");
+            let out = linkify_tavle_tokens(&format!("{url} and `{url}`"));
+            assert_eq!(out.matches("](tavle://msg/msg_1234567890)").count(), 2);
+            for target in ["channel/general", "mention/alice", "msg/msg_1234567890"] {
+                assert_eq!(
+                    super::link_target(&format!("{scheme}://{target}")),
+                    Some(target)
+                );
+            }
+        }
+        assert!(super::link_target("https://example.com").is_none());
+    }
 
     #[test]
     fn linkifies_channels_mentions_and_message_permalinks_outside_code() {
-        let input = "Hey @alice, check #work and atlify-board://msg/msg_88b24d8a938b0ba9! Also `cargo test` and @here.";
-        let out = linkify_atlify_board_tokens(input);
-        assert!(out.contains("[@alice](atlify-board://mention/alice),"));
-        assert!(out.contains("[#work](atlify-board://channel/work)"));
-        assert!(out.contains("[🔗 msg_88b24d8a](atlify-board://msg/msg_88b24d8a938b0ba9)!"));
+        let input = "Hey @alice, check #work and tavle://msg/msg_88b24d8a938b0ba9! Also `cargo test` and @here.";
+        let out = linkify_tavle_tokens(input);
+        assert!(out.contains("[@alice](tavle://mention/alice),"));
+        assert!(out.contains("[#work](tavle://channel/work)"));
+        assert!(out.contains("[🔗 msg_88b24d8a](tavle://msg/msg_88b24d8a938b0ba9)!"));
         assert!(out.contains("`cargo test`"));
         assert!(out.contains("@here."));
     }
@@ -332,20 +350,20 @@ mod tests {
     #[test]
     fn linkifies_backticked_channels_mentions_and_agent_handles() {
         let input = "Your beef is with `@bob/agy/architect` on `#general` (`alice/agy/pm`, `msg_46be17d322ee1505`) — not `tavle-core`.";
-        let out = linkify_atlify_board_tokens(input);
-        assert!(out.contains("[@bob/agy/architect](atlify-board://mention/bob/agy/architect)"));
-        assert!(out.contains("[#general](atlify-board://channel/general)"));
-        assert!(out.contains("[@alice/agy/pm](atlify-board://mention/alice/agy/pm)"));
-        assert!(out.contains("[🔗 msg_46be17d3](atlify-board://msg/msg_46be17d322ee1505)"));
+        let out = linkify_tavle_tokens(input);
+        assert!(out.contains("[@bob/agy/architect](tavle://mention/bob/agy/architect)"));
+        assert!(out.contains("[#general](tavle://channel/general)"));
+        assert!(out.contains("[@alice/agy/pm](tavle://mention/alice/agy/pm)"));
+        assert!(out.contains("[🔗 msg_46be17d3](tavle://msg/msg_46be17d322ee1505)"));
         assert!(out.contains("`tavle-core`"));
     }
 
     #[test]
     fn preserves_fenced_code_and_qualified_agent_mentions() {
         let input = "Ping @bob/agy/auditor in #engineering\n```\n@alice #work\n```\n";
-        let out = linkify_atlify_board_tokens(input);
-        assert!(out.contains("[@bob/agy/auditor](atlify-board://mention/bob/agy/auditor)"));
-        assert!(out.contains("[#engineering](atlify-board://channel/engineering)"));
+        let out = linkify_tavle_tokens(input);
+        assert!(out.contains("[@bob/agy/auditor](tavle://mention/bob/agy/auditor)"));
+        assert!(out.contains("[#engineering](tavle://channel/engineering)"));
         assert!(out.contains("```\n@alice #work\n```"));
     }
 
@@ -406,7 +424,7 @@ mod tests {
         let pcount = *parent_clicks.lock().unwrap();
         assert_eq!(
             got,
-            vec!["atlify-board://channel/general".to_string()],
+            vec!["tavle://channel/general".to_string()],
             "expected link click to fire (parent_clicks={pcount})"
         );
         assert_eq!(

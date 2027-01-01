@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-/// Domain separator for signed atlify-board release manifests.
+/// Domain separator for signed Tavle release manifests.
 pub const MANIFEST_SIGNING_DOMAIN: &[u8] = b"atlify-board:release-manifest:v1\0";
 
 /// Pinned Ed25519 public key (hex) for official `atlifylabs/tavle` GitHub Releases.

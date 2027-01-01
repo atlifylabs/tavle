@@ -4,13 +4,13 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-/// Describes how the currently running atlify-board binaries are installed on disk.
+/// Describes how the currently running Tavle binaries are installed on disk.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum InstallLayout {
-    /// macOS `.app` bundle (e.g. `/Applications/atlify-board.app`)
+    /// macOS `.app` bundle (e.g. `/Applications/Tavle.app`)
     MacOsAppBundle { app_dir: PathBuf },
-    /// Standalone binaries in a directory (e.g. `~/.local/bin`, `/usr/local/bin`, `%LOCALAPPDATA%\Programs\atlify-board\bin`)
+    /// Standalone binaries in a directory (e.g. `~/.local/bin`, `/usr/local/bin`, `%LOCALAPPDATA%\Programs\Tavle\bin`)
     BinDir { bin_dir: PathBuf },
 }
 
@@ -32,7 +32,7 @@ impl InstallLayout {
         Ok(Self::BinDir { bin_dir })
     }
 
-    /// Return the canonical live executable path for `binary_name` (e.g. `"atlify-board"`, `"tavle-ui"`,
+    /// Return the canonical live executable path for `binary_name` (e.g. `"tavle"`, `"tavle-ui"`,
     /// `"tavle-daemon"`) inside this layout.
     ///
     /// Always use this instead of `std::env::current_exe()` after an in-place binary swap: on Linux,
@@ -105,7 +105,7 @@ pub struct ApplyOutcome {
     pub backup_paths: Vec<PathBuf>,
 }
 
-/// Atomically swap staged binaries (or macOS `atlify-board.app`) into the live install location,
+/// Atomically swap staged binaries (or macOS `Tavle.app`) into the live install location,
 /// leaving `.prev` / `.old` backups so startup rollback can recover if the new version fails.
 pub fn apply_staged_payload(
     staged_root: &Path,
@@ -125,7 +125,7 @@ fn apply_macos_app_bundle(
     version: &str,
     app_dir: &Path,
 ) -> Result<ApplyOutcome> {
-    let staged_app = staged_root.join("atlify-board.app");
+    let staged_app = staged_bundle(staged_root);
     if !staged_app.is_dir() {
         bail!(
             "staged macOS app bundle not found at {}",
@@ -139,7 +139,7 @@ fn apply_macos_app_bundle(
     let app_name = app_dir
         .file_name()
         .and_then(|s| s.to_str())
-        .unwrap_or("atlify-board.app");
+        .unwrap_or("Tavle.app");
     let new_app = parent.join(format!("{app_name}.new"));
     let prev_app = parent.join(format!("{app_name}.prev"));
 
@@ -150,7 +150,7 @@ fn apply_macos_app_bundle(
         .arg(&staged_app)
         .arg(&new_app)
         .status()
-        .context("run ditto to stage atlify-board.app.new")?;
+        .context("run ditto to stage Tavle.app.new")?;
     if !status.success() {
         bail!("ditto failed with {status}");
     }
@@ -165,10 +165,10 @@ fn apply_macos_app_bundle(
         .args(["--verify", "--deep", "--strict"])
         .arg(&new_app)
         .status()
-        .context("verify codesign of staged atlify-board.app")?;
+        .context("verify codesign of staged Tavle.app")?;
     if !verify.success() {
         let _ = std::fs::remove_dir_all(&new_app);
-        bail!("codesign verification failed for staged atlify-board.app");
+        bail!("codesign verification failed for staged Tavle.app");
     }
 
     if app_dir.exists() {
@@ -197,6 +197,7 @@ fn apply_macos_app_bundle(
 fn apply_bin_dir(staged_root: &Path, version: &str, bin_dir: &Path) -> Result<ApplyOutcome> {
     let suffix = std::env::consts::EXE_SUFFIX;
     let bin_names = [
+        format!("tavle{suffix}"),
         format!("atlify-board{suffix}"),
         format!("tavle-ui{suffix}"),
         format!("tavle-daemon{suffix}"),
@@ -211,7 +212,7 @@ fn apply_bin_dir(staged_root: &Path, version: &str, bin_dir: &Path) -> Result<Ap
             continue;
         };
         let dst = bin_dir.join(name);
-        // Only install binaries that exist in bin_dir OR always ensure atlify-board CLI is updated
+        // Install the Tavle CLI and refresh any already installed aliases or companions.
         if !dst.exists() && name != &bin_names[0] {
             continue;
         }
@@ -253,7 +254,7 @@ fn apply_bin_dir(staged_root: &Path, version: &str, bin_dir: &Path) -> Result<Ap
 
     if replaced.is_empty() {
         bail!(
-            "no matching atlify-board binaries found in staged directory {}",
+            "no matching Tavle binaries found in staged directory {}",
             staged_root.display()
         );
     }
@@ -291,7 +292,7 @@ pub fn cleanup_old_backups(current_exe: &Path) {
         }
         InstallLayout::BinDir { bin_dir } => {
             let suffix = std::env::consts::EXE_SUFFIX;
-            for base in ["atlify-board", "tavle-ui", "tavle-daemon"] {
+            for base in ["tavle", "atlify-board", "tavle-ui", "tavle-daemon"] {
                 let old = bin_dir.join(format!("{base}{suffix}.old"));
                 if old.exists() {
                     let _ = std::fs::remove_file(&old);
@@ -305,13 +306,23 @@ pub fn cleanup_old_backups(current_exe: &Path) {
     }
 }
 
+pub(crate) fn staged_bundle(root: &Path) -> PathBuf {
+    let current = root.join("Tavle.app");
+    let previous = root.join("atlify-board.app");
+    if !current.is_dir() && previous.is_dir() {
+        previous
+    } else {
+        current
+    }
+}
+
 /// Locate a binary either directly in `root` or one directory deeper (extracted tarball/zip folder).
 pub fn find_binary_in_dir(root: &Path, filename: &str) -> Option<PathBuf> {
     let direct = root.join(filename);
     if direct.is_file() {
         return Some(direct);
     }
-    let macos_bin = root.join("atlify-board.app/Contents/MacOS").join(filename);
+    let macos_bin = staged_bundle(root).join("Contents/MacOS").join(filename);
     if macos_bin.is_file() {
         return Some(macos_bin);
     }

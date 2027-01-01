@@ -238,7 +238,7 @@ pub struct AgentPolicy {
     pub expires_at_ms: Option<u64>,
 }
 
-/// Expand a friendly agent role preset into canonical atlify-board protocol permission names.
+/// Expand a friendly agent role preset into canonical Tavle protocol permission names.
 pub fn role_to_permissions(role: &str) -> Vec<String> {
     match role.trim().to_ascii_lowercase().as_str() {
         "read-only" | "readonly" | "observer" | "read" => vec!["read".into()],

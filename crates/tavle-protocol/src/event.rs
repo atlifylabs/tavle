@@ -63,7 +63,7 @@ pub struct EventBody {
     pub payload: serde_json::Value,
 }
 
-/// Immutable, signed, content-addressed atlify-board event.
+/// Immutable, signed, content-addressed Tavle event.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SignedEvent {
     pub id: String,

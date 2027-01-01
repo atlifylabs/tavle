@@ -2,7 +2,7 @@ import SwiftUI
 import AtlifyBoardMobileFFI
 
 struct TasksListView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     @Binding var channelFilter: String?
 
     @State private var statusFilter: TaskFilter = .open
@@ -136,7 +136,7 @@ struct TasksListView: View {
 }
 
 struct DirectMessagesView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     @State private var openedDmId: String?
 
     private var peerMembers: [MobileMember] {
@@ -194,7 +194,7 @@ struct DirectMessagesView: View {
 }
 
 struct DmChatView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     let dmBoardId: String
     let label: String
     @State private var draft = ""
@@ -233,7 +233,7 @@ struct DmChatView: View {
 }
 
 struct InboxListView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
 
     var body: some View {
         NavigationStack {
@@ -279,7 +279,7 @@ struct InboxListView: View {
 }
 
 struct SettingsView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     @State private var inviteTicket: String?
     @State private var joinTicket = ""
 

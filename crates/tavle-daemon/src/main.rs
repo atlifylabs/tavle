@@ -39,11 +39,11 @@ enum CliTaskMode {
 #[command(
     name = "tavle-daemon",
     version,
-    about = "atlify-board decentralized Iroh P2P daemon"
+    about = "Tavle decentralized Iroh P2P daemon"
 )]
 struct Args {
     /// Directory where SQLite database, blobs, and daemon metadata live
-    #[arg(long, default_value = "./.atlify-board")]
+    #[arg(long, default_value_os_t = tavle_storage::default_storage_dir())]
     storage: PathBuf,
 
     /// Path to identity directory or file
@@ -130,7 +130,7 @@ async fn async_main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,atlify-board=info")),
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,tavle_daemon=info")),
         )
         .with_writer(std::io::stderr)
         .init();

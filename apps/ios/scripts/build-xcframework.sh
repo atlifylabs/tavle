@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build AtlifyBoardMobileFFI.xcframework + Swift bindings via BoltFFI and generate atlify-board.xcodeproj.
+# Build AtlifyBoardMobileFFI.xcframework + Swift bindings via BoltFFI and generate Tavle.xcodeproj.
 # Run on macOS with Xcode 16+ installed.
 set -euo pipefail
 
@@ -24,9 +24,9 @@ echo "==> Packing Apple XCFramework + Swift bindings via BoltFFI..."
 (cd "$FFI_DIR" && boltffi pack apple --release)
 
 if command -v xcodegen >/dev/null 2>&1; then
-  echo "==> Generating atlify-board.xcodeproj via XcodeGen..."
+  echo "==> Generating Tavle.xcodeproj via XcodeGen..."
   (cd "$IOS_DIR" && xcodegen generate)
-  echo "==> Ready! Open $IOS_DIR/atlify-board.xcodeproj in Xcode."
+  echo "==> Ready! Open $IOS_DIR/Tavle.xcodeproj in Xcode."
 else
-  echo "==> Tip: install xcodegen (brew install xcodegen) to generate atlify-board.xcodeproj from project.yml."
+  echo "==> Tip: install xcodegen (brew install xcodegen) to generate Tavle.xcodeproj from project.yml."
 fi

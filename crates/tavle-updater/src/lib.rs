@@ -20,9 +20,10 @@ pub use swap::{
     detect_macos_app_bundle, find_binary_in_dir, sanitize_exe_path,
 };
 
-/// Returns true when background automatic updates are disabled via `ATLIFY_BOARD_NO_AUTO_UPDATE=1`.
+/// Returns true when background automatic updates are disabled via `TAVLE_NO_AUTO_UPDATE=1`.
 pub fn auto_update_disabled() -> bool {
-    std::env::var("ATLIFY_BOARD_NO_AUTO_UPDATE")
+    std::env::var("TAVLE_NO_AUTO_UPDATE")
+        .or_else(|_| std::env::var("ATLIFY_BOARD_NO_AUTO_UPDATE"))
         .ok()
         .map(|v| {
             let low = v.trim().to_ascii_lowercase();
@@ -45,11 +46,14 @@ impl UpdateConfig {
     pub fn from_env(storage_dir: impl Into<PathBuf>, node_seed: impl Into<String>) -> Self {
         Self {
             current_version: env!("CARGO_PKG_VERSION").to_string(),
-            channel: std::env::var("ATLIFY_BOARD_UPDATE_CHANNEL")
+            channel: std::env::var("TAVLE_UPDATE_CHANNEL")
+                .or_else(|_| std::env::var("ATLIFY_BOARD_UPDATE_CHANNEL"))
                 .unwrap_or_else(|_| "stable".into()),
-            manifest_url: std::env::var("ATLIFY_BOARD_UPDATE_URL")
+            manifest_url: std::env::var("TAVLE_UPDATE_URL")
+                .or_else(|_| std::env::var("ATLIFY_BOARD_UPDATE_URL"))
                 .unwrap_or_else(|_| DEFAULT_MANIFEST_URL.into()),
-            pubkey_hex: std::env::var("ATLIFY_BOARD_UPDATE_PUBKEY")
+            pubkey_hex: std::env::var("TAVLE_UPDATE_PUBKEY")
+                .or_else(|_| std::env::var("ATLIFY_BOARD_UPDATE_PUBKEY"))
                 .unwrap_or_else(|_| DEFAULT_RELEASE_SIGNING_PUBKEY_HEX.into()),
             storage_dir: storage_dir.into(),
             node_seed: node_seed.into(),
@@ -240,7 +244,7 @@ pub async fn check_for_update(cfg: &UpdateConfig) -> Result<UpdateCheck> {
 }
 
 /// Download, SHA-256 verify, extract, and self-check an update into `<storage>/updates/staged-<ver>/`
-/// without disturbing any running atlify-board process.
+/// without disturbing any running Tavle process.
 pub async fn stage_update(
     cfg: &UpdateConfig,
     manifest: &ReleaseManifest,
@@ -354,7 +358,7 @@ pub async fn stage_update(
     let _ = std::fs::remove_file(&archive_path);
 
     // Pre-swap self-check: verify staged CLI binary executes and reports the expected version!
-    let cli_name = format!("atlify-board{}", std::env::consts::EXE_SUFFIX);
+    let cli_name = format!("tavle{}", std::env::consts::EXE_SUFFIX);
     let staged_cli = find_binary_in_dir(&payload_dir, &cli_name).ok_or_else(|| {
         anyhow::anyhow!(
             "staged update missing {cli_name} in {}",
@@ -407,13 +411,13 @@ fn extract_macos_dmg(dmg_path: &Path, payload_dir: &Path) -> Result<()> {
     }
 
     let copy_res = (|| -> Result<()> {
-        let src_app = mount_dir.join("atlify-board.app");
-        let dst_app = payload_dir.join("atlify-board.app");
+        let src_app = swap::staged_bundle(&mount_dir);
+        let dst_app = payload_dir.join("Tavle.app");
         let status = Command::new("ditto")
             .arg(&src_app)
             .arg(&dst_app)
             .status()
-            .context("ditto atlify-board.app from DMG")?;
+            .context("ditto Tavle.app from DMG")?;
         if !status.success() {
             bail!("ditto from DMG failed with {status}");
         }
@@ -552,9 +556,12 @@ mod tests {
         std::fs::create_dir_all(&staged_root).unwrap();
 
         let suffix = std::env::consts::EXE_SUFFIX;
-        let cli_name = format!("atlify-board{suffix}");
+        let cli_name = format!("tavle{suffix}");
         let ui_name = format!("tavle-ui{suffix}");
 
+        let alias = format!("atlify-board{suffix}");
+        std::fs::write(bin_dir.join(&alias), b"old-alias").unwrap();
+        std::fs::write(staged_root.join(&alias), b"new-alias").unwrap();
         std::fs::write(bin_dir.join(&cli_name), b"old-cli-v0.1.1").unwrap();
         std::fs::write(bin_dir.join(&ui_name), b"old-ui-v0.1.1").unwrap();
         std::fs::write(staged_root.join(&cli_name), b"new-cli-v0.1.2").unwrap();
@@ -564,7 +571,7 @@ mod tests {
             bin_dir: bin_dir.clone(),
         };
         let outcome = apply_staged_payload(&staged_root, "0.1.2", &layout).unwrap();
-        assert_eq!(outcome.replaced_paths.len(), 2);
+        assert_eq!(outcome.replaced_paths.len(), 3);
         assert_eq!(
             std::fs::read(bin_dir.join(&cli_name)).unwrap(),
             b"new-cli-v0.1.2"
@@ -573,6 +580,7 @@ mod tests {
             std::fs::read(bin_dir.join(&ui_name)).unwrap(),
             b"new-ui-v0.1.2"
         );
+        assert_eq!(std::fs::read(bin_dir.join(&alias)).unwrap(), b"new-alias");
         assert!(bin_dir.join(format!("{cli_name}.old")).exists());
 
         cleanup_old_backups(&bin_dir.join(&cli_name));
@@ -580,10 +588,7 @@ mod tests {
         assert!(!bin_dir.join(format!("{ui_name}.old")).exists());
 
         // Canonical relaunch path must target the newly swapped live binary, never `.old` or ` (deleted)`
-        assert_eq!(
-            outcome.layout.binary_path("atlify-board"),
-            bin_dir.join(&cli_name)
-        );
+        assert_eq!(outcome.layout.binary_path("tavle"), bin_dir.join(&cli_name));
         assert_eq!(
             outcome.layout.binary_path("tavle-ui"),
             bin_dir.join(&ui_name)
@@ -604,12 +609,12 @@ mod tests {
         );
 
         let bundle = InstallLayout::MacOsAppBundle {
-            app_dir: PathBuf::from("/Applications/atlify-board.app"),
+            app_dir: PathBuf::from("/Applications/Tavle.app"),
         };
         assert_eq!(
-            bundle.binary_path("atlify-board"),
+            bundle.binary_path("tavle"),
             PathBuf::from(format!(
-                "/Applications/atlify-board.app/Contents/MacOS/atlify-board{}",
+                "/Applications/Tavle.app/Contents/MacOS/tavle{}",
                 std::env::consts::EXE_SUFFIX
             ))
         );

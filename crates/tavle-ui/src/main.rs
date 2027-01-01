@@ -7,17 +7,18 @@ extern crate gpui_kit as gpui;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use tavle_storage::storage_path;
 
 use clap::Parser;
 use gpui_kit::component::{Root, TitleBar};
 use gpui_kit::*;
 
-use tavle_ui::{AtlifyBoardApp, UiBackend, UiLaunchConfig, load_system_fonts};
+use tavle_ui::{TavleApp, UiBackend, UiLaunchConfig, load_system_fonts};
 
 // Statically embed every Lucide & window-control SVG via `include_bytes!` so debug and
 // cross-compiled Windows binaries work standalone from any directory with zero external files.
 gpui_kit::assets::icon_assets!(
-    AtlifyBoardAssets,
+    TavleAssets,
     [
         // Window & component controls
         WindowClose,
@@ -40,7 +41,7 @@ gpui_kit::assets::icon_assets!(
         Loader,
         LoaderCircle,
         TriangleAlert,
-        // atlify-board UI icons
+        // Tavle UI icons
         ArrowDown,
         ArrowUp,
         Bell,
@@ -82,24 +83,23 @@ gpui_kit::assets::icon_assets!(
 #[command(
     name = "tavle-ui",
     version,
-    about = "Native GPUI desktop Inspector for atlify-board (pure Rust, zero browser/Node)"
+    about = "Native GPUI desktop Inspector for Tavle (pure Rust, zero browser/Node)"
 )]
 struct Args {
-    /// Local atlify-board storage directory (defaults to `~/Library/Application Support/atlify-board` when
-    /// launched from macOS `atlify-board.app`, or `./.atlify-board` when run from a writable terminal directory)
-    #[arg(long, env = "ATLIFY_BOARD_STORAGE")]
+    /// Local Tavle storage directory. Existing installations retain their storage path.
+    #[arg(long, env = tavle_core::env_key("TAVLE_STORAGE", "ATLIFY_BOARD_STORAGE"), hide_env_values = true)]
     storage: Option<PathBuf>,
 
     /// Board name or ID
-    #[arg(long, env = "ATLIFY_BOARD_ID")]
+    #[arg(long, env = tavle_core::env_key("TAVLE_ID", "ATLIFY_BOARD_ID"), hide_env_values = true)]
     board: Option<String>,
 
-    /// Connect to a running atlify-board HTTP node URL
-    #[arg(long, env = "ATLIFY_BOARD_URL")]
+    /// Connect to a running Tavle HTTP node URL
+    #[arg(long, env = tavle_core::env_key("TAVLE_URL", "ATLIFY_BOARD_URL"), hide_env_values = true)]
     url: Option<String>,
 
     /// Auth token for --url
-    #[arg(long, env = "ATLIFY_BOARD_TOKEN")]
+    #[arg(long, env = tavle_core::env_key("TAVLE_TOKEN", "ATLIFY_BOARD_TOKEN"), hide_env_values = true)]
     token: Option<String>,
 
     /// Human handle (used when initializing new storage)
@@ -147,37 +147,45 @@ fn resolve_storage_dir(explicit: Option<PathBuf>) -> PathBuf {
         return app_dir;
     }
 
-    PathBuf::from("./.atlify-board")
+    tavle_storage::default_storage_dir()
 }
 
 fn platform_app_data_dir() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {
         std::env::var_os("HOME").map(|h| {
-            PathBuf::from(h)
-                .join("Library")
-                .join("Application Support")
-                .join("atlify-board")
+            storage_path(
+                &PathBuf::from(h).join("Library/Application Support"),
+                "Tavle",
+                "atlify-board",
+            )
         })
     }
     #[cfg(target_os = "windows")]
     {
         std::env::var_os("LOCALAPPDATA")
-            .map(|d| PathBuf::from(d).join("atlify-board"))
+            .map(|d| storage_path(&PathBuf::from(d), "Tavle", "atlify-board"))
             .or_else(|| {
-                std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".atlify-board"))
+                std::env::var_os("USERPROFILE")
+                    .map(|h| storage_path(&PathBuf::from(h), ".tavle", ".atlify-board"))
             })
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-            return Some(PathBuf::from(xdg).join("atlify-board"));
+            return Some(storage_path(&PathBuf::from(xdg), "tavle", "atlify-board"));
         }
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/atlify-board"))
+        std::env::var_os("HOME").map(|h| {
+            storage_path(
+                &PathBuf::from(h).join(".local/share"),
+                "tavle",
+                "atlify-board",
+            )
+        })
     }
 }
 
-fn open_atlify_board_window(
+fn open_tavle_window(
     rt: Arc<tokio::runtime::Runtime>,
     backend: UiBackend,
     initial_snapshot: Option<tavle_core::BoardSnapshot>,
@@ -206,7 +214,7 @@ fn open_atlify_board_window(
             traffic_light_position: Some(point(px(12.0), px(16.0))),
             ..TitleBar::title_bar_options()
         }),
-        app_id: Some("atlify-board".into()),
+        app_id: Some("tavle".into()),
         is_resizable: true,
         is_minimizable: true,
         is_movable: true,
@@ -226,7 +234,7 @@ fn open_atlify_board_window(
             )
         };
         let app_view = cx.new(|cx| {
-            AtlifyBoardApp::new(
+            TavleApp::new(
                 rt.clone(),
                 backend.clone(),
                 initial_snapshot.clone(),
@@ -242,7 +250,7 @@ fn open_atlify_board_window(
 
 #[cfg(target_os = "linux")]
 fn ensure_linux_desktop_entry() {
-    const ATLIFY_BOARD_ICON_PNG: &[u8] = include_bytes!("../../../assets/atlify-board-icon.png");
+    const TAVLE_ICON_PNG: &[u8] = include_bytes!("../../../assets/tavle-icon.png");
 
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -252,17 +260,15 @@ fn ensure_linux_desktop_entry() {
     };
 
     let icon_dir = data_home.join("icons/hicolor/1024x1024/apps");
-    let icon_path = icon_dir.join("atlify-board.png");
+    let icon_path = icon_dir.join("tavle.png");
     if std::fs::create_dir_all(&icon_dir).is_ok()
-        && (!icon_path.exists()
-            || std::fs::metadata(&icon_path).map(|m| m.len()).unwrap_or(0)
-                != ATLIFY_BOARD_ICON_PNG.len() as u64)
+        && std::fs::read(&icon_path).as_deref().ok() != Some(TAVLE_ICON_PNG)
     {
-        let _ = std::fs::write(&icon_path, ATLIFY_BOARD_ICON_PNG);
+        let _ = std::fs::write(&icon_path, TAVLE_ICON_PNG);
     }
 
     let apps_dir = data_home.join("applications");
-    let desktop_path = apps_dir.join("atlify-board.desktop");
+    let desktop_path = apps_dir.join("tavle.desktop");
     let exe_str = std::env::current_exe()
         .ok()
         .and_then(|p| p.to_str().map(str::to_string))
@@ -270,14 +276,27 @@ fn ensure_linux_desktop_entry() {
     let icon_str = icon_path
         .to_str()
         .map(str::to_string)
-        .unwrap_or_else(|| "atlify-board".to_string());
+        .unwrap_or_else(|| "tavle".to_string());
     let desktop_body = format!(
-        "[Desktop Entry]\nType=Application\nName=atlify-board\nComment=Decentralized peer-to-peer collaborative workspace\nExec=\"{exe_str}\"\nIcon={icon_str}\nTerminal=false\nCategories=Development;Network;\nStartupWMClass=atlify-board\n"
+        "[Desktop Entry]\nType=Application\nName=Tavle\nComment=Decentralized peer-to-peer collaborative workspace\nExec=\"{exe_str}\"\nIcon={icon_str}\nTerminal=false\nCategories=Development;Network;\nStartupWMClass=tavle\n"
     );
     if std::fs::create_dir_all(&apps_dir).is_ok() {
         let existing = std::fs::read_to_string(&desktop_path).unwrap_or_default();
-        if existing != desktop_body {
-            let _ = std::fs::write(&desktop_path, desktop_body);
+        if existing != desktop_body && std::fs::write(&desktop_path, &desktop_body).is_err() {
+            return;
+        }
+        // Retire only a launcher generated by this executable. Keep user shortcuts intact.
+        let legacy = apps_dir.join("atlify-board.desktop");
+        if let Ok(body) = std::fs::read_to_string(&legacy)
+            && body.lines().any(|line| line == "Name=atlify-board")
+            && body
+                .lines()
+                .any(|line| line == format!("Exec=\"{exe_str}\""))
+            && body
+                .lines()
+                .any(|line| line == "StartupWMClass=atlify-board")
+        {
+            let _ = std::fs::remove_file(legacy);
         }
     }
 }
@@ -325,7 +344,7 @@ fn main() {
     let (backend, initial_snapshot) = rt.block_on(async {
         let backend = UiBackend::connect(&cfg)
             .await
-            .expect("failed to connect atlify-board backend");
+            .expect("failed to connect Tavle backend");
         let snap = backend.snapshot(backend.default_board()).await.ok();
         (backend, snap)
     });
@@ -334,17 +353,17 @@ fn main() {
         let board_name = initial_snapshot
             .as_ref()
             .map(|s| s.board.name.as_str())
-            .unwrap_or("atlify-board");
+            .unwrap_or("Local board");
         let handle = initial_snapshot
             .as_ref()
             .map(|s| s.me.handle.as_str())
             .unwrap_or("local");
-        format!("atlify-board · {board_name} ({handle})")
+        format!("Tavle · {board_name} ({handle})")
     });
 
     let dark_flag = cfg.dark;
     let light_flag = args.light;
-    let app = gpui_kit::application().with_assets(AtlifyBoardAssets);
+    let app = gpui_kit::application().with_assets(TavleAssets);
 
     // On macOS, clicking the Dock icon after closing the window reopens it cleanly.
     let reopen_rt = rt.clone();
@@ -355,7 +374,7 @@ fn main() {
             let snap = reopen_rt
                 .block_on(reopen_backend.snapshot(reopen_backend.default_board()))
                 .ok();
-            open_atlify_board_window(
+            open_tavle_window(
                 reopen_rt.clone(),
                 reopen_backend.clone(),
                 snap,
@@ -374,7 +393,7 @@ fn main() {
         tavle_ui::app::register_keybindings(cx);
         tavle_ui::app::install_app_menus(cx);
 
-        open_atlify_board_window(
+        open_tavle_window(
             rt.clone(),
             backend.clone(),
             initial_snapshot.clone(),

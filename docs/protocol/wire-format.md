@@ -1,4 +1,4 @@
-# atlify-board Wire Format & Protocol Specification
+# Tavle Wire Format & Protocol Specification
 
 This document defines the exact deterministic wire encoding, cryptographic signing payloads, identifier derivations, and Iroh QUIC sub-protocols implemented in `crates/tavle-identity`, `crates/tavle-protocol`, and `crates/tavle-sync`.
 
@@ -6,7 +6,7 @@ This document defines the exact deterministic wire encoding, cryptographic signi
 
 ## 1. Canonical Event Structure
 
-Every mutation on an atlify-board board produces an immutable, signed, content-addressed `SignedEvent`.
+Every mutation on a Tavle board produces an immutable, signed, content-addressed `SignedEvent`.
 
 ### 1.1 `EventBody` (Canonical CBOR, RFC 8949)
 

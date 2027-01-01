@@ -1,4 +1,4 @@
-//! Mobile FFI surface for atlify-board powered by BoltFFI.
+//! Mobile FFI surface for Tavle powered by BoltFFI.
 //!
 //! Exposes a clean, typed, async-ready mobile API over `tavle-core`'s pure-Rust
 //! local-first SQLite + E2EE Iroh P2P engine so native iOS (SwiftUI) and Android
@@ -255,7 +255,7 @@ fn mobile_runtime() -> Result<&'static tokio::runtime::Runtime, MobileError> {
     })
 }
 
-/// Stateful atlify-board mobile node handle shared across SwiftUI (iOS) and Jetpack Compose (Android).
+/// Stateful Tavle mobile node handle shared across SwiftUI (iOS) and Jetpack Compose (Android).
 #[export]
 pub struct AtlifyBoardMobileNode {
     engine: Arc<BoardEngine>,
@@ -263,7 +263,7 @@ pub struct AtlifyBoardMobileNode {
 
 #[export]
 impl AtlifyBoardMobileNode {
-    /// Open or initialize an atlify-board node in `storage_dir` (e.g. iOS Application Support or Android filesDir).
+    /// Open or initialize a Tavle node in `storage_dir` (e.g. iOS Application Support or Android filesDir).
     ///
     /// Pass `enable_network = true` for live Iroh P2P QUIC + relay sync across cellular/Wi-Fi, or
     /// `false` for offline/unit-test usage.
@@ -345,7 +345,7 @@ impl AtlifyBoardMobileNode {
         .await
     }
 
-    /// Join an existing atlify-board workspace from an `ab1_...` invite ticket and run initial P2P sync.
+    /// Join an existing Tavle workspace from an `ab1_...` invite ticket and run initial P2P sync.
     pub async fn join_invite(&self, ticket: String) -> Result<MobileBoardSummary, MobileError> {
         let engine = self.engine.clone();
         self.run(async move {

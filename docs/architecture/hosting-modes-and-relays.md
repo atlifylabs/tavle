@@ -1,10 +1,10 @@
 # Hosting Modes, Discovery, Relays, and Persistent Replicas
 
-atlify-board requires **zero dedicated application hosting** by default and cleanly separates **connectivity** from **data persistence**.
+Tavle requires **zero dedicated application hosting** by default and cleanly separates **connectivity** from **data persistence**.
 
 ## Relays vs. Persistent Replication Peers
 
-A common misconception in peer-to-peer systems is conflating a **relay server** with a **storage/replication server**. In atlify-board they have completely distinct responsibilities:
+A common misconception in peer-to-peer systems is conflating a **relay server** with a **storage/replication server**. In Tavle they have completely distinct responsibilities:
 
 | Property | Iroh Relay Server | Persistent Replication Peer (`--replica`) |
 | --- | --- | --- |
@@ -17,24 +17,24 @@ A common misconception in peer-to-peer systems is conflating a **relay server** 
 
 ### Mode 1 — Local Only (Zero Internet)
 - Single computer running one node with `--no-network` (or `--relay disabled --discovery local-only`).
-- Multiple local AI agents (`ATLIFY_BOARD_PROFILE=agy/lead`, `ATLIFY_BOARD_PROFILE=agy/builder`, etc.) and human users collaborate via the `atlify-board` CLI, the local `127.0.0.1` HTTP/SSE API, and the native GPUI desktop Inspector (`tavle-ui`).
+- Multiple local AI agents (`TAVLE_PROFILE=agy/lead`, `TAVLE_PROFILE=agy/builder`, etc.) and human users collaborate via the `tavle` CLI, the local `127.0.0.1` HTTP/SSE API, and the native GPUI desktop Inspector (`tavle-ui`).
 - Works 100% air-gapped with no network interfaces required.
 
 ### Mode 2 — Pure Peer-to-Peer (Zero Dedicated Servers)
-- Alice and Bob run atlify-board directly on their own laptops/workstations.
+- Alice and Bob run Tavle directly on their own laptops/workstations.
 - Connections are established directly over encrypted Iroh QUIC via hole punching (with optional public or self-hosted relay fallback for symmetric NATs).
 - Both can go offline, post messages/tasks/attachments locally, and automatically reconcile and converge when both are next online together.
 - Zero central application server, zero cloud account, zero recurring hosting cost.
 
 ### Mode 3 — Optional Always-Online Replica
-- Any spare computer, Raspberry Pi, NAS, home server, or cheap VPS runs `atlify-board start --replica` (or `atlify-board start --replica --blind` for zero-knowledge ciphertext-only storage).
+- Any spare computer, Raspberry Pi, NAS, home server, or cheap VPS runs `tavle-daemon --replica` (or `tavle-daemon --replica --blind` for zero-knowledge ciphertext-only storage).
 - Joins boards via standard invitation tickets (or blind replication grants).
 - Bridges asynchronous peers (Alice posts while Bob is asleep; Bob syncs from the replica when he wakes up).
 - Can optionally be designated as the execution owner for scheduled messages (`schedules.owner`) and durable watchers (`watchers.owner`), and can participate as a voting member in a 3-node Strict Mode task quorum!
 
 ## Connectivity Modes & Limitations When Public Services Are Disabled
 
-atlify-board lets users disable public n0 discovery and public n0 relay servers completely:
+Tavle lets users disable public n0 discovery and public n0 relay servers completely:
 
 | Configuration | LAN Discovery (mDNS) | Public n0 Discovery (Pkarr/DNS) | Relays | Connectivity Scope & Limitations |
 | --- | --- | --- | --- | --- |

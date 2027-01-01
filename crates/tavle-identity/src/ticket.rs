@@ -12,7 +12,7 @@ pub struct PeerBootstrap {
     pub direct_addrs: Vec<String>,
 }
 
-/// Cryptographically signed invitation ticket allowing a peer to join an atlify-board board.
+/// Cryptographically signed invitation ticket allowing a peer to join a Tavle board.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InviteTicket {
     pub version: u32,

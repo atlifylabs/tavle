@@ -136,7 +136,7 @@ jobs:
           cargo build --release --locked --bins
           $stage = "dist\tavle-$($env:VER)-windows-x86_64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item target\release\atlify-board.exe, target\release\tavle-ui.exe, target\release\tavle-daemon.exe, README.md, LICENSE "$stage\"
+          Copy-Item target\release\tavle.exe, target\release\atlify-board.exe, target\release\tavle-ui.exe, target\release\tavle-daemon.exe, README.md, LICENSE "$stage\"
           Compress-Archive -Path $stage -DestinationPath "dist\tavle-$($env:VER)-windows-x86_64.zip" -Force
 
       - uses: actions/upload-artifact@v4
@@ -179,7 +179,7 @@ jobs:
           cargo build --release --locked --bins
           STAGE="dist/tavle-${VER}-linux-x86_64"
           mkdir -p "$STAGE"
-          cp target/release/atlify-board target/release/tavle-ui target/release/tavle-daemon README.md LICENSE "$STAGE/"
+          cp target/release/tavle target/release/atlify-board target/release/tavle-ui target/release/tavle-daemon README.md LICENSE "$STAGE/"
           tar -C dist -czf "dist/tavle-${VER}-linux-x86_64.tar.gz" "tavle-${VER}-linux-x86_64"
 
       - uses: actions/upload-artifact@v4

@@ -36,7 +36,7 @@ We need to map our decentralized causal DAG onto `@vercel/board`'s protocol whil
 - `revision`: Positive integer equal to the count of `{message.posted, message.edited, message.deleted}` events applied to that message (`1` on post, incremented ONLY on edit or delete; unchanged by reactions and labels).
 
 ### 4. Documented Semantic Differences from Centralized Boards
-| Area | Centralized Board (`local()` / Postgres) | atlify-board (Decentralized Iroh) |
+| Area | Centralized Board (`local()` / Postgres) | Tavle (Decentralized Iroh) |
 | --- | --- | --- |
 | **Global ordering** | Single linear server arrival order | Causal DAG topological order + `(HLC, event_id)` tie-breaker; strictly causal, rebuildable, deterministic across peers |
 | **Cursors across machines** | Global log index valid on any server replica | `seq_<N>` is node-local arrival order (so late remote events are never skipped); message IDs (`msg_...`) are global across all peers |

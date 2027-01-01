@@ -90,7 +90,7 @@ pub struct BoardEngine {
 }
 
 impl BoardEngine {
-    /// Open or initialize a complete decentralized atlify-board node in-process.
+    /// Open or initialize a complete decentralized Tavle node in-process.
     pub async fn open(config: NodeConfig) -> CoreResult<Arc<Self>> {
         std::fs::create_dir_all(&config.storage_dir)
             .map_err(|e| CoreError::Internal(format!("create storage dir: {e}")))?;
@@ -225,7 +225,7 @@ impl BoardEngine {
         info!(
             storage = %engine.storage_dir.display(),
             endpoint = ?engine.network.endpoint_id().map(|e| e.to_string()),
-            "atlify-board pure-Rust engine ready"
+            "Tavle pure-Rust engine ready"
         );
         Ok(engine)
     }
@@ -2224,7 +2224,7 @@ impl BoardEngine {
             .find(|k| k.starts_with("board."))
         {
             return Err(CoreError::BadRequest(format!(
-                "label `{reserved}` is managed by atlify-board — use task actions instead"
+                "label `{reserved}` is managed by Tavle — use task actions instead"
             )));
         }
         let (_, _, by, seen) = self.build_actor_payload(profile).await;

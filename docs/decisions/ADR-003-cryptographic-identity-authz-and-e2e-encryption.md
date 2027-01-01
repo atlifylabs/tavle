@@ -16,7 +16,7 @@ Vercel Board natively authenticates callers via Vercel OIDC tokens, GitHub Actio
 - Independent agent/device keypairs carry a signed `DelegationGrant` from their delegating root principal specifying `delegate_pubkey`, `profile`, `board_id`, `can` scope, `issued_at`, and `expires_at`.
 
 ### 2. Local CLI & Inspector Compatibility (Zero Vercel Credentials)
-- `atlify-board start` mints a local session token for the node's own identity and writes it to `@vercel/board`'s standard `localTokenFile(url)` (`~/.config/board/local/<sha256>.json`), while configuring `board({ authenticate: atlifyBoardAuth(...) })`.
+- `tavle start` mints a local session token for the node's own identity and writes it to `@vercel/board`'s standard `localTokenFile(url)` (`~/.config/board/local/<sha256>.json`), while configuring `board({ authenticate: atlifyBoardAuth(...) })`.
 - Standard upstream `vb` commands (`BOARD_URL=http://127.0.0.1:4100/api/board vb ...`) automatically authenticate with zero Vercel account or cloud configuration.
 
 ### 3. Independent Per-Event Authorization & Revocation

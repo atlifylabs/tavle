@@ -135,7 +135,7 @@ fn spawn_detached_windows(cmd: &mut StdCommand) -> std::io::Result<std::process:
     cmd.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
 
     // Prevent the detached background child from inheriting the parent's stdout/stderr
-    // pipe handles; otherwise callers capturing `atlify-board start --detach` output block
+    // pipe handles; otherwise callers capturing `tavle start --detach` output block
     // forever waiting for EOF on pipes kept open by the background daemon.
     let mut saved: [(*mut c_void, u32); 3] = [(std::ptr::null_mut(), 0); 3];
     for (slot, std_id) in
@@ -178,7 +178,7 @@ async fn spawn_detached_node(spec: &DetachStartSpec<'_>) -> Result<(NodeServerMe
         .with_context(|| format!("open {}", log_path.display()))?;
     let log_err = log_out.try_clone()?;
 
-    let exe = std::env::current_exe().context("resolve current atlify-board executable")?;
+    let exe = std::env::current_exe().context("resolve current Tavle executable")?;
     let mut cmd = StdCommand::new(exe);
     cmd.arg("--storage").arg(spec.storage);
     if let Some(b) = spec.board {
@@ -218,14 +218,14 @@ async fn spawn_detached_node(spec: &DetachStartSpec<'_>) -> Result<(NodeServerMe
     let mut child = {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
-        cmd.spawn().context("spawn detached atlify-board node")?
+        cmd.spawn().context("spawn detached Tavle node")?
     };
 
     #[cfg(windows)]
-    let mut child = spawn_detached_windows(&mut cmd).context("spawn detached atlify-board node")?;
+    let mut child = spawn_detached_windows(&mut cmd).context("spawn detached Tavle node")?;
 
     #[cfg(not(any(unix, windows)))]
-    let mut child = cmd.spawn().context("spawn detached atlify-board node")?;
+    let mut child = cmd.spawn().context("spawn detached Tavle node")?;
     let child_pid = child.id();
     let deadline = Instant::now() + Duration::from_secs(25);
 
@@ -239,7 +239,7 @@ async fn spawn_detached_node(spec: &DetachStartSpec<'_>) -> Result<(NodeServerMe
                 })
                 .unwrap_or_default();
             bail!(
-                "detached atlify-board node exited early ({status}). See {}:\n{tail}",
+                "detached Tavle node exited early ({status}). See {}:\n{tail}",
                 log_path.display()
             );
         }
@@ -251,7 +251,7 @@ async fn spawn_detached_node(spec: &DetachStartSpec<'_>) -> Result<(NodeServerMe
         if Instant::now() >= deadline {
             let _ = child.kill();
             bail!(
-                "timed out waiting for detached atlify-board node (pid {child_pid}) to become ready; see {}",
+                "timed out waiting for detached Tavle node (pid {child_pid}) to become ready; see {}",
                 log_path.display()
             );
         }
@@ -261,12 +261,12 @@ async fn spawn_detached_node(spec: &DetachStartSpec<'_>) -> Result<(NodeServerMe
 
 fn print_start_banner(meta: &NodeServerMeta, detached_log: Option<&Path>) {
     if detached_log.is_some() {
-        println!("atlify-board node started in background (pid {})", meta.pid);
+        println!("Tavle node started in background (pid {})", meta.pid);
     } else {
-        println!("atlify-board running (100% pure-Rust Iroh P2P node)");
+        println!("Tavle running (100% pure-Rust Iroh P2P node)");
     }
     println!("  Board:       {} ({})", meta.board_name, meta.board_id);
-    println!("  Identity:    {} ({})", meta.handle, meta.principal);
+    println!("  Identity:    {} ({})", meta.handle, meta.pubkey);
     if let Some(ep) = &meta.endpoint_id {
         println!("  Iroh Node:   {ep}");
     }
@@ -275,17 +275,14 @@ fn print_start_banner(meta: &NodeServerMeta, detached_log: Option<&Path>) {
     if let Some(log) = detached_log {
         println!("  Log:         {}", log.display());
         println!(
-            "\nExport env:         eval \"$(atlify-board --storage {} env)\"",
+            "\nExport env:         eval \"$(tavle --storage {} env)\"",
             meta.storage
         );
-        println!(
-            "Stop node:          atlify-board --storage {} stop",
-            meta.storage
-        );
+        println!("Stop node:          tavle --storage {} stop", meta.storage);
     } else {
         println!("\nLaunch desktop UI:  tavle-ui --storage {}", meta.storage);
         println!(
-            "Post a message:     atlify-board --storage {} post general \"Hello P2P!\"",
+            "Post a message:     tavle --storage {} post general \"Hello P2P!\"",
             meta.storage
         );
         println!("\nPress Ctrl+C to stop.");
@@ -319,34 +316,35 @@ fn save_cli_config(storage: &Path, cfg: &CliConfigFile) -> Result<()> {
 
 #[derive(Parser)]
 #[command(
-    name = "atlify-board",
+    name = "tavle",
+    bin_name = "tavle",
     version,
-    about = "Decentralized, peer-to-peer, local-first collaborative board for humans and AI agents powered by Iroh"
+    about = "Tavle is a local-first peer-to-peer workspace for people and AI agents."
 )]
 struct Cli {
     /// Local storage directory
     #[arg(
         long,
         global = true,
-        env = "ATLIFY_BOARD_STORAGE",
-        default_value = "./.atlify-board"
+        env = tavle_core::env_key("TAVLE_STORAGE", "ATLIFY_BOARD_STORAGE"), hide_env_values = true,
+        default_value_os_t = tavle_storage::default_storage_dir()
     )]
     storage: PathBuf,
 
     /// Target board name or board ID
-    #[arg(long, global = true, env = "ATLIFY_BOARD_ID")]
+    #[arg(long, global = true, env = tavle_core::env_key("TAVLE_ID", "ATLIFY_BOARD_ID"), hide_env_values = true)]
     board: Option<String>,
 
     /// Connect to a running node HTTP URL instead of opening storage directly
-    #[arg(long, global = true, env = "ATLIFY_BOARD_URL")]
+    #[arg(long, global = true, env = tavle_core::env_key("TAVLE_URL", "ATLIFY_BOARD_URL"), hide_env_values = true)]
     url: Option<String>,
 
     /// Bearer auth token for --url
-    #[arg(long, global = true, env = "ATLIFY_BOARD_TOKEN")]
+    #[arg(long, global = true, env = tavle_core::env_key("TAVLE_TOKEN", "ATLIFY_BOARD_TOKEN"), hide_env_values = true)]
     token: Option<String>,
 
     /// Act as an attributed agent/profile (e.g. `agy/architect` -> `agy/architect via alice`)
-    #[arg(long = "as", global = true, env = "ATLIFY_BOARD_PROFILE")]
+    #[arg(long = "as", global = true, env = tavle_core::env_key("TAVLE_PROFILE", "ATLIFY_BOARD_PROFILE"), hide_env_values = true)]
     profile: Option<String>,
 
     /// Emit machine-readable JSON output
@@ -393,10 +391,10 @@ enum Command {
         #[arg(long)]
         no_network: bool,
         /// Internal: preserve bearer auth token across seamless auto-update restarts
-        #[arg(long, env = "ATLIFY_BOARD_NODE_TOKEN", hide = true)]
+        #[arg(long, env = tavle_core::env_key("TAVLE_NODE_TOKEN", "ATLIFY_BOARD_NODE_TOKEN"), hide_env_values = true, hide = true)]
         auth_token: Option<String>,
     },
-    /// Check, stage, or apply signed atlify-board updates (or sign release manifests)
+    /// Check, stage, or apply signed Tavle updates (or sign release manifests)
     Update {
         /// Only check whether an update is available without downloading or applying
         #[arg(long)]
@@ -405,19 +403,19 @@ enum Command {
         #[arg(long)]
         stage_only: bool,
         /// Release channel (`stable`, `beta`, `canary`)
-        #[arg(long, env = "ATLIFY_BOARD_UPDATE_CHANNEL")]
+        #[arg(long, env = tavle_core::env_key("TAVLE_UPDATE_CHANNEL", "ATLIFY_BOARD_UPDATE_CHANNEL"), hide_env_values = true)]
         channel: Option<String>,
         /// Override signed manifest URL
-        #[arg(long, env = "ATLIFY_BOARD_UPDATE_URL")]
+        #[arg(long, env = tavle_core::env_key("TAVLE_UPDATE_URL", "ATLIFY_BOARD_UPDATE_URL"), hide_env_values = true)]
         manifest_url: Option<String>,
         #[command(subcommand)]
         sub: Option<UpdateCmd>,
     },
-    /// Gracefully stop a running atlify-board node
+    /// Gracefully stop a running Tavle node
     Stop,
     /// Show running node status, identity, endpoints, and boards
     Status,
-    /// Print shell environment exports (or JSON) for ATLIFY_BOARD_URL, ATLIFY_BOARD_TOKEN, ATLIFY_BOARD_ID
+    /// Print shell environment exports (or JSON) for TAVLE_URL, TAVLE_TOKEN, TAVLE_ID
     Env {
         /// Shell syntax for non-JSON output (`posix`, `powershell`, or `cmd`)
         #[arg(long, value_enum, default_value = "posix")]
@@ -627,7 +625,7 @@ enum Command {
 enum UpdateCmd {
     /// Show current version, install layout, staged update, and auto-update status
     Status,
-    /// Sign a release manifest.json using Ed25519 key in ATLIFY_BOARD_RELEASE_SIGNING_KEY
+    /// Sign a release manifest.json using Ed25519 key in TAVLE_RELEASE_SIGNING_KEY
     Sign {
         /// Path to manifest.json to sign
         #[arg(long)]
@@ -1059,14 +1057,12 @@ fn resolve_macos_app_ui_bin(exe_dir: Option<&Path>) -> Option<PathBuf> {
         .map(|d| d.join("tavle-ui"))
         .filter(|p| p.exists())
         .or_else(|| {
-            let sys_app = PathBuf::from("/Applications/atlify-board.app/Contents/MacOS/tavle-ui");
+            let sys_app = PathBuf::from("/Applications/Tavle.app/Contents/MacOS/tavle-ui");
             if sys_app.exists() {
                 return Some(sys_app);
             }
             std::env::var_os("HOME")
-                .map(|h| {
-                    PathBuf::from(h).join("Applications/atlify-board.app/Contents/MacOS/tavle-ui")
-                })
+                .map(|h| PathBuf::from(h).join("Applications/Tavle.app/Contents/MacOS/tavle-ui"))
                 .filter(|p| p.exists())
         })
 }
@@ -1084,27 +1080,27 @@ fn emit(json_mode: bool, val: &Value, human: impl FnOnce()) {
     }
 }
 
-fn main() -> Result<()> {
+pub fn run(legacy_exports: bool) -> Result<()> {
     // Run on a dedicated 8 MiB stack so Windows (which defaults to 1 MiB) never overflows
     // even when built outside this workspace's `.cargo/config.toml`.
     let handle = std::thread::Builder::new()
-        .name("atlify-board-main".into())
+        .name("tavle-main".into())
         .stack_size(8 * 1024 * 1024)
-        .spawn(|| {
+        .spawn(move || {
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .thread_stack_size(8 * 1024 * 1024)
                 .build()?;
-            rt.block_on(async_main())
+            rt.block_on(async_main(legacy_exports))
         })
-        .context("spawn atlify-board main thread")?;
+        .context("spawn Tavle main thread")?;
     match handle.join() {
         Ok(res) => res,
         Err(panic_payload) => std::panic::resume_unwind(panic_payload),
     }
 }
 
-async fn async_main() -> Result<()> {
+async fn async_main(legacy_exports: bool) -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -1149,11 +1145,11 @@ async fn async_main() -> Result<()> {
                 "board": board,
             });
             emit(cli.json, &out, || {
-                println!("Initialized atlify-board node at {}", cli.storage.display());
+                println!("Initialized Tavle node at {}", cli.storage.display());
                 println!("  Handle:    {}", me.handle);
-                println!("  Principal: {}", me.principal);
+                println!("  Public key: {}", me.pubkey);
                 println!("  Board:     {} ({})", board.name, board.board_id);
-                println!("\nNext: run `atlify-board start` or `atlify-board ui`");
+                println!("\nNext: run `tavle start` or `tavle ui`");
             });
             engine.shutdown().await;
             return Ok(());
@@ -1175,7 +1171,7 @@ async fn async_main() -> Result<()> {
             if *detach {
                 if let Some((_, existing)) = NodeClient::probe_storage(&cli.storage).await {
                     bail!(
-                        "atlify-board node is already running at {} (pid {}, {})",
+                        "Tavle node is already running at {} (pid {}, {})",
                         cli.storage.display(),
                         existing.pid,
                         existing.http_url
@@ -1285,14 +1281,13 @@ async fn async_main() -> Result<()> {
                             Ok(Some(staged)) => {
                                 match tavle_updater::apply_ready_staged_update(&u_cfg, &staged) {
                                     Ok(outcome) => {
-                                        let relaunch_exe =
-                                            outcome.layout.binary_path("atlify-board");
+                                        let relaunch_exe = outcome.layout.binary_path("tavle");
                                         let _ = restart_tx.send((outcome.version, relaunch_exe));
                                         break;
                                     }
                                     Err(err) => {
                                         tracing::warn!(
-                                            "atlify-board auto-update apply skipped ({}): {err:#}",
+                                            "Tavle auto-update apply skipped ({}): {err:#}",
                                             staged.version
                                         );
                                     }
@@ -1300,7 +1295,7 @@ async fn async_main() -> Result<()> {
                             }
                             Ok(None) => {}
                             Err(err) => {
-                                tracing::debug!("atlify-board auto-update check skipped: {err:#}");
+                                tracing::debug!("Tavle auto-update check skipped: {err:#}");
                             }
                         }
                     }
@@ -1318,7 +1313,7 @@ async fn async_main() -> Result<()> {
                 _ = sd.recv() => {}
                 Ok((ver, relaunch_exe)) = &mut restart_rx => {
                     tracing::info!(
-                        "atlify-board auto-update v{ver} applied; draining for seamless restart via {}",
+                        "Tavle auto-update v{ver} applied; draining for seamless restart via {}",
                         relaunch_exe.display()
                     );
                     restart_for_update = Some((ver, relaunch_exe));
@@ -1331,7 +1326,7 @@ async fn async_main() -> Result<()> {
             let _ = srv.handle.await;
 
             // Seamless self-reexec on the exact same port & bearer token so connected UIs and
-            // `atlify-board wait --stateful` agents reconnect automatically without losing any events.
+            // `tavle wait --stateful` agents reconnect automatically without losing any events.
             // Use the canonical post-swap executable path (never `std::env::current_exe()`, which
             // on Linux resolves to `<path>.old (deleted)` after an in-place binary replacement).
             if let Some((ver, relaunch_exe)) = restart_for_update {
@@ -1361,10 +1356,8 @@ async fn async_main() -> Result<()> {
                 if *blind {
                     cmd.arg("--blind");
                 }
-                cmd.env("ATLIFY_BOARD_NODE_TOKEN", &live_token);
-                tracing::info!(
-                    "re-launching updated atlify-board node v{ver} on port {bound_port}"
-                );
+                cmd.env("TAVLE_NODE_TOKEN", &live_token);
+                tracing::info!("re-launching updated Tavle node v{ver} on port {bound_port}");
                 #[cfg(unix)]
                 {
                     use std::os::unix::process::CommandExt;
@@ -1387,8 +1380,12 @@ async fn async_main() -> Result<()> {
             sub,
         } => {
             if let Some(UpdateCmd::Sign { manifest, out }) = sub {
-                let key_hex = std::env::var("ATLIFY_BOARD_RELEASE_SIGNING_KEY").context(
-                    "ATLIFY_BOARD_RELEASE_SIGNING_KEY env var must contain the 64-hex Ed25519 seed",
+                let key_hex = std::env::var(tavle_core::env_key(
+                    "TAVLE_RELEASE_SIGNING_KEY",
+                    "ATLIFY_BOARD_RELEASE_SIGNING_KEY",
+                ))
+                .context(
+                    "TAVLE_RELEASE_SIGNING_KEY env var must contain the 64-hex Ed25519 seed",
                 )?;
                 let raw = std::fs::read(manifest)
                     .with_context(|| format!("read {}", manifest.display()))?;
@@ -1423,7 +1420,7 @@ async fn async_main() -> Result<()> {
                 u_cfg.manifest_url = url.clone();
             }
 
-            let exe = std::env::current_exe().context("resolve current atlify-board executable")?;
+            let exe = std::env::current_exe().context("resolve current Tavle executable")?;
             let layout = tavle_updater::InstallLayout::detect(&exe)?;
 
             if matches!(sub, Some(UpdateCmd::Status)) {
@@ -1439,13 +1436,13 @@ async fn async_main() -> Result<()> {
                 });
                 emit(cli.json, &val, || {
                     println!(
-                        "atlify-board v{} (channel: {})",
+                        "Tavle v{} (channel: {})",
                         u_cfg.current_version, u_cfg.channel
                     );
                     println!(
                         "  Auto-update: {}",
                         if tavle_updater::auto_update_disabled() {
-                            "disabled (ATLIFY_BOARD_NO_AUTO_UPDATE=1)"
+                            "disabled (TAVLE_NO_AUTO_UPDATE=1)"
                         } else {
                             "enabled"
                         }
@@ -1473,7 +1470,7 @@ async fn async_main() -> Result<()> {
                         );
                     } else {
                         println!(
-                            "atlify-board v{} is up to date ({})",
+                            "Tavle v{} is up to date ({})",
                             check_res.current_version,
                             check_res
                                 .skipped_reason
@@ -1490,7 +1487,7 @@ async fn async_main() -> Result<()> {
                 let val = json!({ "staged": staged });
                 emit(cli.json, &val, || {
                     println!(
-                        "Staged & verified atlify-board v{} (SHA-256 {})",
+                        "Staged & verified Tavle v{} (SHA-256 {})",
                         staged.version, staged.sha256
                     );
                 });
@@ -1506,7 +1503,7 @@ async fn async_main() -> Result<()> {
             });
             emit(cli.json, &val, || {
                 println!(
-                    "Updated atlify-board v{} -> v{} (Ed25519 + SHA-256 verified)",
+                    "Updated Tavle v{} -> v{} (Ed25519 + SHA-256 verified)",
                     check_res.current_version, outcome.version
                 );
             });
@@ -1695,22 +1692,27 @@ async fn async_main() -> Result<()> {
                 .or(saved.handle);
             let storage_str = cli.storage.display().to_string();
 
+            let prefix = if legacy_exports {
+                "ATLIFY_BOARD"
+            } else {
+                "TAVLE"
+            };
             let mut env_map = BTreeMap::<String, String>::new();
             if let Some(u) = &http_url {
-                env_map.insert("ATLIFY_BOARD_URL".into(), u.clone());
+                env_map.insert(format!("{prefix}_URL"), u.clone());
             } else {
-                env_map.insert("ATLIFY_BOARD_STORAGE".into(), storage_str.clone());
+                env_map.insert(format!("{prefix}_STORAGE"), storage_str.clone());
             }
             if let Some(t) = &auth_token
                 && !t.is_empty()
             {
-                env_map.insert("ATLIFY_BOARD_TOKEN".into(), t.clone());
+                env_map.insert(format!("{prefix}_TOKEN"), t.clone());
             }
             if let Some(b) = &board_val {
-                env_map.insert("ATLIFY_BOARD_ID".into(), b.clone());
+                env_map.insert(format!("{prefix}_ID"), b.clone());
             }
             if let Some(p) = &cli.profile {
-                env_map.insert("ATLIFY_BOARD_PROFILE".into(), p.clone());
+                env_map.insert(format!("{prefix}_PROFILE"), p.clone());
             }
 
             let out = json!({
@@ -1781,15 +1783,12 @@ async fn async_main() -> Result<()> {
                     cli.json,
                     &json!({ "stopped": true, "pid": meta.pid }),
                     || {
-                        println!("Stopped atlify-board node (pid {})", meta.pid);
+                        println!("Stopped Tavle node (pid {})", meta.pid);
                     },
                 );
             } else {
                 emit(cli.json, &json!({ "stopped": false }), || {
-                    println!(
-                        "No running atlify-board node found at {}",
-                        cli.storage.display()
-                    );
+                    println!("No running Tavle node found at {}", cli.storage.display());
                 });
             }
             return Ok(());
@@ -1800,9 +1799,9 @@ async fn async_main() -> Result<()> {
                 let doc = client.doctor().await?;
                 let val = json!({ "running": true, "server": meta, "doctor": doc });
                 emit(cli.json, &val, || {
-                    println!("atlify-board node RUNNING (pid {})", meta.pid);
+                    println!("Tavle node RUNNING (pid {})", meta.pid);
                     println!("  HTTP API:  {}", meta.http_url);
-                    println!("  Identity:  {} ({})", meta.handle, meta.principal);
+                    println!("  Identity:  {} ({})", meta.handle, meta.pubkey);
                     if let Some(ep) = &meta.endpoint_id {
                         println!("  Iroh Node: {ep}");
                     }
@@ -1815,7 +1814,7 @@ async fn async_main() -> Result<()> {
                 });
             } else {
                 emit(cli.json, &json!({ "running": false }), || {
-                    println!("atlify-board node is stopped ({})", cli.storage.display());
+                    println!("Tavle node is stopped ({})", cli.storage.display());
                 });
             }
             return Ok(());
@@ -1839,7 +1838,7 @@ async fn async_main() -> Result<()> {
                     BackendHandle::Local(e) => e.whoami().await,
                 };
                 emit(cli.json, &json!(me), || {
-                    println!("{} ({})", me.handle, me.principal);
+                    println!("{} ({})", me.handle, me.pubkey);
                     if let Some(ep) = &me.endpoint_id {
                         println!("endpoint: {ep}");
                     }
@@ -1852,13 +1851,13 @@ async fn async_main() -> Result<()> {
                 };
                 emit(cli.json, &json!(doc), || {
                     println!(
-                        "atlify-board Doctor: {} (sqlite={})",
+                        "Tavle Doctor: {} (sqlite={})",
                         if doc.ok { "OK" } else { "ISSUES" },
                         doc.sqlite_integrity
                     );
                     println!(
                         "  Identity: {} ({})",
-                        doc.identity.handle, doc.identity.principal
+                        doc.identity.handle, doc.identity.pubkey
                     );
                     for b in &doc.boards {
                         println!(
@@ -2066,8 +2065,7 @@ async fn async_main() -> Result<()> {
                     };
                     emit(cli.json, &json!(me), || {
                         println!("Handle:    {}", me.handle);
-                        println!("Principal: {}", me.principal);
-                        println!("PubKey:    {}", me.pubkey);
+                        println!("Public key: {}", me.pubkey);
                     });
                 }
                 IdentityCmd::Delegate {

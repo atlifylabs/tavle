@@ -7,8 +7,8 @@ use gpui_kit::{
     rgb,
 };
 
-/// Geometric monochrome atlify-board peer-to-peer mesh logo (`assets/atlify-board-logo.svg`).
-pub const ATLIFY_BOARD_LOGO_SVG: &[u8] = include_bytes!("../../../assets/atlify-board-logo.svg");
+/// Tavle three-column board mark (`assets/tavle.svg`).
+pub const TAVLE_LOGO_SVG: &[u8] = include_bytes!("../../../assets/tavle.svg");
 
 /// Exact Vercel Board visual theme tokens (`style.css`: "mono, quiet, one accent, hairlines only under headers")
 /// paired with crisp desktop chrome tokens for native GPUI windows.

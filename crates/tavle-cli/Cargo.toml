@@ -4,11 +4,18 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Pure-Rust atlify-board CLI for local-first P2P collaboration, tasks, and node management"
+description = "Pure-Rust Tavle CLI for local-first P2P collaboration, tasks, and node management"
+
+default-run = "tavle"
 
 [[bin]]
+name = "tavle"
+path = "src/tavle.rs"
+
+# Scripts from earlier releases can still use the previous executable and env output.
+[[bin]]
 name = "atlify-board"
-path = "src/main.rs"
+path = "src/legacy.rs"
 
 [dependencies]
 tavle-core = { path = "../tavle-core" }

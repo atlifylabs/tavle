@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "BoltFFI mobile bindings (iOS Swift / Android Kotlin) for the atlify-board P2P collaborative board engine"
+description = "BoltFFI mobile bindings (iOS Swift / Android Kotlin) for the Tavle P2P collaborative board engine"
 
 [lib]
 name = "tavle_mobile_ffi"

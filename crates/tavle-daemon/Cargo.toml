@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Standalone headless atlify-board P2P daemon for Mode 3 always-online and blind persistent replicas"
+description = "Standalone headless Tavle P2P daemon for Mode 3 always-online and blind persistent replicas"
 
 [[bin]]
 name = "tavle-daemon"

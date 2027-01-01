@@ -1,6 +1,8 @@
-# atlify-board Protocol Specification
+# Tavle Protocol Specification
 
-This document specifies the immutable event model, canonical wire serialization, cryptographic signing & encryption, causal DAG convergence rules, and Iroh network protocols used by atlify-board.
+The `atlify-board` prefixes in version 1 wire identifiers and signed data are fixed protocol bytes. Keep them unchanged for interoperability.
+
+This document specifies the immutable event model, canonical wire serialization, cryptographic signing & encryption, causal DAG convergence rules, and Iroh network protocols used by Tavle.
 
 ## 1. Event Envelope & Wire Format
 
@@ -60,7 +62,7 @@ When a board is created as **private** (default), events transmitted over gossip
 
 ## 2. Event Types
 
-atlify-board defines canonical event types covering both decentralized governance and the full `@vercel/board` protocol:
+Tavle defines canonical event types covering both decentralized governance and the full `@vercel/board` protocol:
 
 | Category | Event Types |
 | --- | --- |
@@ -138,7 +140,7 @@ Length-prefixed (4-byte big-endian `u32`, max 16 MiB) CBOR frames on a bidirecti
    - On joining a board via invitation ticket.
    - Whenever a new peer connects or gossip announces an unknown parent/head.
    - Periodically via an anti-entropy background timer (default every 5 seconds when peers are connected, exponential backoff on unreachable peers).
-   - Manually via `atlify-board sync`.
+   - Manually via `tavle sync`.
 
 ### 5.3 Content-Addressed Attachment Replication (`iroh-blobs` ALPN)
 - Attachments are stored in a persistent `iroh_blobs::store::fs::FsStore` inside `<storage>/blobs/`.

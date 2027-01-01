@@ -2,7 +2,7 @@ import SwiftUI
 import AtlifyBoardMobileFFI
 
 struct WorkspaceTabView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     @State private var selectedTab = 0
     @State private var taskChannelFilter: String?
 
@@ -45,7 +45,7 @@ struct WorkspaceTabView: View {
 }
 
 struct ChannelsListView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     let onOpenChannelTasks: (String) -> Void
 
     var body: some View {
@@ -84,7 +84,7 @@ struct ChannelsListView: View {
                     }
                 }
             }
-            .navigationTitle(store.snapshot?.board.name ?? "atlify-board")
+            .navigationTitle(store.snapshot?.board.name ?? "Tavle")
             .refreshable { await store.syncNow() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -104,7 +104,7 @@ struct ChannelsListView: View {
 }
 
 struct ChannelChatView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     let channel: String
     let openTaskCount: Int
     let onOpenTasks: () -> Void
@@ -212,7 +212,7 @@ struct MessageRowView: View {
 }
 
 struct ThreadDetailView: View {
-    @EnvironmentObject private var store: AtlifyBoardStore
+    @EnvironmentObject private var store: TavleStore
     let rootMsgId: String
     let title: String
 

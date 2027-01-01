@@ -4,12 +4,12 @@
 Accepted (2026-12-21)
 
 ## Context
-atlify-board needs durable, eventually consistent, cryptographically verifiable replication of board mutations across independent offline-capable computers, plus content-addressed attachment transfer. We evaluated using `iroh-docs` vs. a custom synchronization protocol over Iroh QUIC alongside `iroh-gossip` and `iroh-blobs`.
+Tavle needs durable, eventually consistent, cryptographically verifiable replication of board mutations across independent offline-capable computers, plus content-addressed attachment transfer. We evaluated using `iroh-docs` vs. a custom synchronization protocol over Iroh QUIC alongside `iroh-gossip` and `iroh-blobs`.
 
 ## Analysis of `iroh-docs`
 1. **Semantic mismatch**: `iroh-docs` is a mutable Last-Write-Wins (LWW) key-value store partitioned by `(namespace, author, key)` using wall-clock timestamps. It does not natively enforce an append-only causal hash DAG, parent-hash dependency closure, or ordered event replay.
 2. **Authorization & revocation mismatch**: In `iroh-docs`, any peer possessing the namespace secret key can write arbitrary keys under any author keypair; fine-grained channel-level permissions, delegated agent capabilities, and causal revocation rules cannot be enforced by the sync layer itself.
-3. **Wall-clock reliance**: LWW conflict resolution in `iroh-docs` relies primarily on wall-clock timestamps, contradicting atlify-board's requirement that wall-clock timestamps must not be the sole ordering mechanism.
+3. **Wall-clock reliance**: LWW conflict resolution in `iroh-docs` relies primarily on wall-clock timestamps, contradicting Tavle's requirement that wall-clock timestamps must not be the sole ordering mechanism.
 4. **Dependency incompatibility**: As of 2026-12-21, `iroh-docs 0.101.0` pins `iroh-blobs 0.103`, `iroh-gossip 0.101`, and `irpc 0.17`, conflicting with `iroh-blobs 0.105` and `iroh-gossip 0.103`.
 
 ## Decision

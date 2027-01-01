@@ -3,7 +3,7 @@ import SwiftUI
 import AtlifyBoardMobileFFI
 
 @MainActor
-final class AtlifyBoardStore: ObservableObject {
+final class TavleStore: ObservableObject {
     @Published var isBooting = true
     @Published var isSyncing = false
     @Published var identity: MobileIdentity?
@@ -42,7 +42,7 @@ final class AtlifyBoardStore: ObservableObject {
                 await selectBoard(first.boardId)
             }
         } catch {
-            self.errorMessage = "Failed to start atlify-board node: \(error)"
+            self.errorMessage = "Failed to start Tavle node: \(error)"
         }
         isBooting = false
     }

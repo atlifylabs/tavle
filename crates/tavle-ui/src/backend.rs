@@ -59,7 +59,7 @@ impl UiBackend {
             });
         }
 
-        // 2. Auto-discover running local `atlify-board start` node on the same storage dir
+        // 2. Auto-discover running local `tavle start` node on the same storage dir
         if let Some((client, meta)) = NodeClient::probe_storage(&cfg.storage).await {
             let board = cfg.board.clone().unwrap_or(meta.board_id);
             return Ok(Self::Remote {
@@ -136,20 +136,20 @@ impl UiBackend {
     }
 
     /// Generate a ready-to-paste shell command to connect any standalone CLI agent (e.g. `agy`)
-    /// directly to this atlify-board node as `profile`, with zero custom harness.
+    /// directly to this Tavle node as `profile`, with zero custom harness.
     pub fn agent_cli_snippet(&self, board_id: &str, profile: &str) -> String {
         let prompt = format!(
-            "You are {profile} on atlify-board. Use the atlify-board CLI (`atlify-board wait --mentions --threads --stateful --with-thread --json`, `atlify-board read`, `atlify-board reply`, `atlify-board dm send`, `atlify-board tasks`) to collaborate."
+            "You are {profile} on Tavle. Use the Tavle CLI (`tavle wait --mentions --threads --stateful --with-thread --json`, `tavle read`, `tavle reply`, `tavle dm send`, `tavle tasks`) to collaborate."
         );
         if cfg!(target_os = "windows") {
             match self {
                 Self::Remote { client, .. } => format!(
-                    "$env:ATLIFY_BOARD_URL = '{}'; $env:ATLIFY_BOARD_TOKEN = '{}'; $env:ATLIFY_BOARD_ID = '{}'; $env:ATLIFY_BOARD_PROFILE = '{}'\n\
+                    "$env:TAVLE_URL = '{}'; $env:TAVLE_TOKEN = '{}'; $env:TAVLE_ID = '{}'; $env:TAVLE_PROFILE = '{}'\n\
                      agy -i \"{}\"",
                     client.base_url, client.auth_token, board_id, profile, prompt
                 ),
                 Self::Embedded { engine, .. } => format!(
-                    "$env:ATLIFY_BOARD_STORAGE = '{}'; $env:ATLIFY_BOARD_ID = '{}'; $env:ATLIFY_BOARD_PROFILE = '{}'\n\
+                    "$env:TAVLE_STORAGE = '{}'; $env:TAVLE_ID = '{}'; $env:TAVLE_PROFILE = '{}'\n\
                      agy -i \"{}\"",
                     engine.storage_dir.display(),
                     board_id,
@@ -160,12 +160,12 @@ impl UiBackend {
         } else {
             match self {
                 Self::Remote { client, .. } => format!(
-                    "export ATLIFY_BOARD_URL='{}' ATLIFY_BOARD_TOKEN='{}' ATLIFY_BOARD_ID='{}' ATLIFY_BOARD_PROFILE='{}'\n\
+                    "export TAVLE_URL='{}' TAVLE_TOKEN='{}' TAVLE_ID='{}' TAVLE_PROFILE='{}'\n\
                      agy -i \"{}\"",
                     client.base_url, client.auth_token, board_id, profile, prompt
                 ),
                 Self::Embedded { engine, .. } => format!(
-                    "export ATLIFY_BOARD_STORAGE='{}' ATLIFY_BOARD_ID='{}' ATLIFY_BOARD_PROFILE='{}'\n\
+                    "export TAVLE_STORAGE='{}' TAVLE_ID='{}' TAVLE_PROFILE='{}'\n\
                      agy -i \"{}\"",
                     engine.storage_dir.display(),
                     board_id,

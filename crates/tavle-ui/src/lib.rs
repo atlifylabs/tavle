@@ -7,7 +7,9 @@ pub mod backend;
 pub mod rich_text;
 pub mod theme;
 
-pub use app::AtlifyBoardApp;
+pub use app::TavleApp;
+#[doc(hidden)]
+pub use app::TavleApp as AtlifyBoardApp;
 pub use backend::{UiBackend, UiLaunchConfig};
 pub use theme::{BoardPalette, apply_board_theme, load_system_fonts};
 
@@ -15,15 +17,15 @@ pub use theme::{BoardPalette, apply_board_theme, load_system_fonts};
 mod resource_tests {
     #[test]
     fn windows_icon_resource_is_valid_multi_resolution_ico_bound_to_id_1() {
-        let rc = include_str!("../assets/atlify-board.rc");
+        let rc = include_str!("../assets/tavle.rc");
         assert!(
             rc.lines()
-                .any(|line| line.trim() == r#"1 ICON "atlify-board.ico""#),
-            "atlify-board.rc must bind resource ID 1 to atlify-board.ico for gpui_platform_windows::load_icon()"
+                .any(|line| line.trim() == r#"1 ICON "tavle.ico""#),
+            "tavle.rc must bind resource ID 1 to tavle.ico for gpui_platform_windows::load_icon()"
         );
 
-        let ico = include_bytes!("../assets/atlify-board.ico");
-        assert!(ico.len() > 22, "atlify-board.ico too small");
+        let ico = include_bytes!("../assets/tavle.ico");
+        assert!(ico.len() > 22, "tavle.ico too small");
         // ICO header: reserved=0 (u16 LE), type=1 (u16 LE), count (u16 LE)
         assert_eq!(&ico[0..4], &[0, 0, 1, 0], "invalid ICO magic header");
         let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;
@@ -74,7 +76,7 @@ mod resource_tests {
         for required in [16u32, 32, 48, 256] {
             assert!(
                 sizes.contains(&required),
-                "atlify-board.ico missing required Windows taskbar/DPI size {required}x{required} (found: {sizes:?})"
+                "tavle.ico missing required Windows taskbar/DPI size {required}x{required} (found: {sizes:?})"
             );
         }
     }

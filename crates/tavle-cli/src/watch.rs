@@ -1050,7 +1050,7 @@ mod tests {
             "Coordinate with `@alice/agy/architect` and ``@here `nested` @everyone`` ",
             "then ping @bob/agy/auditor.\n",
             "```bash\n",
-            "atlify-board post general \"@here @charlie/agy/lead\"\n",
+            "tavle post general \"@here @charlie/agy/lead\"\n",
             "```\n",
             "~~~\n",
             "@alice/agy/pm inside tilde fence\n",

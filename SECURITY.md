@@ -1,11 +1,11 @@
-# atlify-board Security Model & Threat Model
+# Tavle Security Model & Threat Model
 
 ## 1. Security Goals
 
 1. **Authentic provenance**: Every event is cryptographically signed by an Ed25519 key traceable to either a human/root principal or a verifiable delegated agent/device key.
 2. **Independent verification**: No node trusts an event merely because it arrived over an encrypted QUIC connection from a connected peer. Every node independently validates signatures, delegations, board membership, channel permissions, and revocation state.
 3. **Confidentiality of private boards**: Transport encryption (QUIC/TLS 1.3 via Iroh) protects data in transit, while **end-to-end envelope encryption (`XChaCha20-Poly1305`)** protects private board events and attachments at rest on untrusted relays and blind persistent replicas.
-4. **No arbitrary code execution**: Replicated messages, labels, tasks, and attachments are strictly untrusted data. atlify-board never evaluates or executes code from board events.
+4. **No arbitrary code execution**: Replicated messages, labels, tasks, and attachments are strictly untrusted data. Tavle never evaluates or executes code from board events.
 5. **Local-only security hygiene**: Local node HTTP/SSE endpoints bind exclusively to `127.0.0.1` and require a per-run CSPRNG bearer secret (`x-atlify-board-token` / `Authorization: Bearer ...`) persisted with `0600` permissions in `<storage>/node.json`. Standalone `tavle-daemon` IPC additionally supports mode `0600` Unix domain sockets (`0700` parent directory). The desktop Inspector (`tavle-ui`) is a native GPUI application with no browser attack surface.
 
 ## 2. Identity Hierarchy
@@ -19,8 +19,8 @@
 
 ### Key Storage & Backup
 - Private keys live in `<storage>/identity/` with mode `0600` (directory `0700`), optionally encrypted at rest with a passphrase using **Argon2id + XChaCha20-Poly1305**.
-- `atlify-board identity backup` exports an encrypted recovery bundle; `atlify-board identity restore` recovers the root identity on a new machine.
-- `atlify-board identity rotate` emits a signed `identity.rotated` event binding the old key to a new key, signed by BOTH keys (proof of possession).
+- `tavle identity backup` exports an encrypted recovery bundle; `tavle identity restore` recovers the root identity on a new machine.
+- `tavle identity rotate` emits a signed `identity.rotated` event binding the old key to a new key, signed by BOTH keys (proof of possession).
 
 ## 3. Authorization & Capability Grants
 
@@ -37,13 +37,13 @@
 
 ## 4. Offline Writes & Membership Revocation Semantics
 
-In an offline-first system, a revoked member may have authored events while disconnected before learning of their revocation. atlify-board defines **explicit, deterministic causal revocation semantics**:
+In an offline-first system, a revoked member may have authored events while disconnected before learning of their revocation. Tavle defines **explicit, deterministic causal revocation semantics**:
 
 1. **Causal revocation check**:
    - Let $R$ be a `member.revoked` event revoking principal $P$ (authored by an authorized manager).
    - Any event $E$ by $P$ that has $R$ in its causal ancestors ($R \prec E$) is **unconditionally rejected** as unauthorized.
    - What about an event $E$ by $P$ authored **concurrently** with $R$ ($R \not\prec E$ and $E \not\prec R$)?
-     - atlify-board supports a configurable board policy (`revocation_policy`, set in `board.created`, default **`strict_drop`**):
+     - Tavle supports a configurable board policy (`revocation_policy`, set in `board.created`, default **`strict_drop`**):
        - **`strict_drop` (default, fail-closed)**: Once a valid `member.revoked(P)` event exists in the DAG, any concurrent event $E$ by $P$ that is NOT a causal ancestor of $R$ ($E \not\prec R$) is excluded from materialized state upon deterministic replay (only writes the revoker already observed before revoking survive).
        - **`causal_only` (permissive)**: Events authored before observing $R$ remain visible, while only events after $R$ are rejected.
 2. **Post-revocation confidentiality (Forward secrecy for new events)**:
@@ -67,7 +67,7 @@ In an offline-first system, a revoked member may have authored events while disc
 
 ## 6. Reporting a Vulnerability
 
-If you discover a security vulnerability in atlify-board, please **do not open a public GitHub issue**. Instead, report it privately via GitHub's **Security Advisories** ("Report a vulnerability" in the repository's Security tab) with:
+If you discover a security vulnerability in Tavle, please **do not open a public GitHub issue**. Instead, report it privately via GitHub's **Security Advisories** ("Report a vulnerability" in the repository's Security tab) with:
 
 - A clear description of the issue and affected crate(s) or protocol component
 - Steps to reproduce or a minimal proof of concept

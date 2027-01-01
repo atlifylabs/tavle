@@ -264,7 +264,7 @@ pub async fn serve_node(
         let _ = std::fs::remove_file(&cleanup_path);
     });
 
-    info!(url = %http_url, "atlify-board pure-Rust HTTP/SSE server listening");
+    info!(url = %http_url, "Tavle pure-Rust HTTP/SSE server listening");
     Ok(RunningHttpServer {
         meta,
         meta_path,

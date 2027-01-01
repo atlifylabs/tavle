@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Ed25519 identities, capability delegations, E2E XChaCha20-Poly1305 crypto, and signed invite tickets for atlify-board"
+description = "Ed25519 identities, capability delegations, E2E XChaCha20-Poly1305 crypto, and signed invite tickets for Tavle"
 
 [dependencies]
 anyhow.workspace = true

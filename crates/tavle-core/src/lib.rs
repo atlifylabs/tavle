@@ -14,6 +14,15 @@ pub use http::{RunningHttpServer, build_router, serve_node};
 pub use tavle_identity::DelegationKind;
 pub use types::*;
 
+/// Prefer Tavle settings, but keep previously exported node environments usable.
+pub fn env_key(current: &'static str, previous: &'static str) -> &'static str {
+    if std::env::var_os(current).is_none() && std::env::var_os(previous).is_some() {
+        previous
+    } else {
+        current
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -24,7 +33,7 @@ mod tests {
     async fn two_pure_rust_nodes_p2p_sync_tasks_attachments_offline_and_http() {
         let dir = tempdir().unwrap();
 
-        // 1. Spin up Alice & Bob as independent pure-Rust atlify-board nodes (no Node, no Vercel Board!)
+        // 1. Spin up Alice & Bob as independent pure-Rust Tavle nodes (no Node, no Vercel Board!)
         let mut cfg_a = NodeConfig::p2p_lan(dir.path().join("alice"));
         cfg_a.handle = Some("alice".into());
         cfg_a.default_board = Some("engineering".into());
@@ -47,7 +56,7 @@ mod tests {
                 &srv.meta.board_id,
                 &PostInput {
                     channel: "general".into(),
-                    text: "Hello pure-Rust decentralized atlify-board!".into(),
+                    text: "Hello pure-Rust decentralized Tavle!".into(),
                     labels: BTreeMap::from([("stack".into(), "rust".into())]),
                     attachments: vec![],
                     profile: Some("agy/architect".into()),
@@ -76,7 +85,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             bob_thread.message.text,
-            "Hello pure-Rust decentralized atlify-board!"
+            "Hello pure-Rust decentralized Tavle!"
         );
 
         // 4. Encrypted iroh-blobs attachment + dependent task DAG across peers
