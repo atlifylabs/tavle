@@ -663,10 +663,12 @@ dependencies = [
 [[package]]
 name = "atlify-gpui"
 version = "0.1.0"
-source = "git+https://github.com/atlifylabs/sdk?tag=v0.1.0#79b2dc4a95caf01db38750600011ad74e2e40bd6"
+source = "git+https://github.com/atlifylabs/sdk?rev=929dc51f3a396c77d065adb96ecee01b36758e2a#929dc51f3a396c77d065adb96ecee01b36758e2a"
 dependencies = [
  "gpui-kit",
  "log",
+ "raw-window-handle",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

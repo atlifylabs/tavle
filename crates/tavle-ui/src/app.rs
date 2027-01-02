@@ -10330,6 +10330,8 @@ fn channel_chat_message_count(snap: &BoardSnapshot, channel: &str) -> i64 {
 
 impl Render for TavleApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(windows)]
+        atlify_gpui::apply_window_icon(window, self.dark_mode);
         if self.feed_scroll_passes > 0 {
             self.feed_scroll.scroll_to_bottom();
             self.feed_scroll_passes -= 1;
@@ -10488,15 +10490,21 @@ mod tests {
     use super::{ActiveView, TavleApp};
     use crate::backend::UiBackend;
 
-    #[gpui_kit::test]
-    async fn gpui_inspector_renders_native_chrome_quick_jump_and_views(cx: &mut TestAppContext) {
-        let dir = tempfile::tempdir().unwrap();
-        let rt = Arc::new(
-            tokio::runtime::Builder::new_multi_thread()
+    // GPUI's deterministic scheduler requires even the wake of a UI task to
+    // originate on the test thread. Drive the fixture's Tokio work there too.
+    fn fixture_runtime() -> Arc<tokio::runtime::Runtime> {
+        Arc::new(
+            tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap(),
-        );
+        )
+    }
+
+    #[gpui_kit::test]
+    async fn gpui_inspector_renders_native_chrome_quick_jump_and_views(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = fixture_runtime();
 
         let (backend, snap, root_msg_id, task_msg_id) = rt.block_on(async {
             let mut cfg = NodeConfig::local_only(dir.path());
@@ -10621,9 +10629,10 @@ mod tests {
 
         let app_handle = std::rc::Rc::new(std::cell::RefCell::new(None));
         let app_slot = app_handle.clone();
+        let view_rt = rt.clone();
         let (_window, vcx) = cx.add_window_view(move |window, cx| {
-            let view =
-                cx.new(|cx| TavleApp::new_for_test(rt, backend, Some(snap), false, window, cx));
+            let view = cx
+                .new(|cx| TavleApp::new_for_test(view_rt, backend, Some(snap), false, window, cx));
             *app_slot.borrow_mut() = Some(view.clone());
             Root::new(view, window, cx)
         });
@@ -10806,6 +10815,13 @@ mod tests {
             });
             window.refresh();
         });
+        // Drain the snapshot requested by switch_board before dropping the window.
+        rt.block_on(tokio::task::yield_now());
+        vcx.run_until_parked();
+        assert_eq!(
+            vcx.read(|cx| app_entity.read(cx).active_board.clone()),
+            "default"
+        );
     }
 
     #[gpui_kit::test]
@@ -10813,12 +10829,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let dir = tempfile::tempdir().unwrap();
-        let rt = Arc::new(
-            tokio::runtime::Builder::new_multi_thread()
-                .enable_all()
-                .build()
-                .unwrap(),
-        );
+        let rt = fixture_runtime();
 
         let (engine, snap, root_msg_id) = rt.block_on(async {
             let mut cfg = NodeConfig::local_only(dir.path());
@@ -10868,10 +10879,10 @@ mod tests {
 
         let app_handle = std::rc::Rc::new(std::cell::RefCell::new(None));
         let app_slot = app_handle.clone();
+        let view_rt = rt.clone();
         let (_window, vcx) = cx.add_window_view(move |window, cx| {
-            let view = cx.new(|cx| {
-                TavleApp::new_for_test(rt.clone(), backend, Some(snap), false, window, cx)
-            });
+            let view = cx
+                .new(|cx| TavleApp::new_for_test(view_rt, backend, Some(snap), false, window, cx));
             *app_slot.borrow_mut() = Some(view.clone());
             Root::new(view, window, cx)
         });
@@ -10908,8 +10919,7 @@ mod tests {
         let snap_after_reply = {
             let eng = engine.clone();
             let rid = root_msg_id.clone();
-            let rt_bg = tokio::runtime::Runtime::new().unwrap();
-            rt_bg.block_on(async move {
+            rt.block_on(async move {
                 let _ = eng
                     .reply(
                         "engineering",
@@ -10953,8 +10963,7 @@ mod tests {
         let snap_scrolled_up = {
             let eng = engine.clone();
             let rid = root_msg_id.clone();
-            let rt_bg = tokio::runtime::Runtime::new().unwrap();
-            rt_bg.block_on(async move {
+            rt.block_on(async move {
                 let _ = eng
                     .reply(
                         "engineering",

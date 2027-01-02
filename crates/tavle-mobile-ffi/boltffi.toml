@@ -23,7 +23,7 @@ output = "../../apps/android/tavle-mobile-ffi"
 min_sdk = 26
 
 [targets.android.kotlin]
-package = "com.kongeskog.atlifyboard.mobile"
+package = "com.atlify.tavle.mobile"
 error_style = "throwing"
 factory_style = "constructors"
 

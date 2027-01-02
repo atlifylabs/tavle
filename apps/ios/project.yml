@@ -1,6 +1,6 @@
 name: Tavle
 options:
-  bundleIdPrefix: com.kongeskog
+  bundleIdPrefix: com.atlify
   deploymentTarget:
     iOS: "17.0"
   xcodeVersion: "16.0"
@@ -29,7 +29,7 @@ targets:
       - package: AtlifyBoardMobileFFI
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kongeskog.atlify-board.ios
+        PRODUCT_BUNDLE_IDENTIFIER: com.atlify.tavle
         PRODUCT_NAME: Tavle
         PRODUCT_MODULE_NAME: AtlifyBoard
         GENERATE_INFOPLIST_FILE: YES

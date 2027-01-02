@@ -1,6 +1,7 @@
 // Win32 resources compiled into tavle-ui.exe.
-// gpui_platform_windows loads icon resource ID 1 for the window, Alt-Tab, and taskbar icon.
+// GPUI starts with resource 1. The root view selects resource 2 in dark mode.
 1 ICON "tavle.ico"
+2 ICON "tavle-dark.ico"
 
 1 VERSIONINFO
 FILEVERSION 0,3,0,0
