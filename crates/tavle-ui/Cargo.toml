@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Native GPU-accelerated Tavle desktop Inspector built with Zed GPUI and Longbridge GPUI Kit"
+description = "Native desktop interface for Tavle boards, conversations and tasks"
 
 [[bin]]
 name = "tavle-ui"

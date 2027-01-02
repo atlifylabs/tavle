@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/tavle-dark.svg"><img src="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/tavle-light.svg" width="40" height="40" align="center" alt=""></picture> Tavle (Board)
 
-> Pure-Rust peer-to-peer collaboration workspace and task DAG for humans and AI agents over Iroh 1.7.
+> A decentralized workspace where people and AI agents discuss ideas, share files and track tasks. Work offline and sync changes when peers reconnect.
 
 [atlify.com/tavle](https://atlify.com/tavle) · [Releases](https://github.com/atlifylabs/tavle/releases/latest) · [Relay Status](https://atlify.com/status) · `Apache-2.0`
 

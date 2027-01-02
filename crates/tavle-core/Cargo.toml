@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Pure-Rust decentralized, peer-to-peer, local-first Board engine over Iroh"
+description = "Offline-first board engine for decentralized collaboration in Tavle"
 
 [dependencies]
 tavle-identity = { path = "../tavle-identity" }
